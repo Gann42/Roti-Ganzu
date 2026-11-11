@@ -1,0 +1,34 @@
+{
+  "name": "pohon-inn",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Monorepo Pohon Inn Hotel Management System",
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "engines": {
+    "node": "^20.19.0 || ^22.12.0 || >=24.0.0"
+  },
+  "scripts": {
+    "dev": "concurrently --names frontend,backend --prefix-colors cyan,green \"npm run dev --workspace frontend\" \"npm run dev --workspace backend\"",
+    "dev:frontend": "npm run dev --workspace frontend",
+    "dev:backend": "npm run dev --workspace backend",
+    "build": "npm run build --workspace backend && npm run build --workspace frontend",
+    "start": "concurrently --names frontend,backend --prefix-colors cyan,green \"npm run start --workspace frontend\" \"npm run start --workspace backend\"",
+    "lint": "npm run lint --workspace backend && npm run lint --workspace frontend",
+    "typecheck": "npm run typecheck --workspace backend && npm run typecheck --workspace frontend",
+    "db:generate": "npm run db:generate --workspace backend",
+    "db:migrate": "npm run db:migrate --workspace backend",
+    "db:deploy": "npm run db:deploy --workspace backend",
+    "db:reset": "npm run db:reset --workspace backend",
+    "db:seed": "npm run db:seed --workspace backend",
+    "db:studio": "npm run db:studio --workspace backend",
+    "auth:check": "npm run auth:check --workspace backend",
+    "test:auth": "npm run test:auth --workspace backend",
+    "test:rooms": "npm run test:rooms --workspace backend"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.7"
+  }
+}
