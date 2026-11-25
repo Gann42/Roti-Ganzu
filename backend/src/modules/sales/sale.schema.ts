@@ -80,7 +80,51 @@ export const dashboardSummaryQuerySchema = z.object({
   days: z.coerce.number().int().min(3).max(30).default(7),
 });
 
+export const midtransSnapItemSchema = z.object({
+  id: z.string().trim().min(1, "ID item wajib diisi").max(100),
+  name: z.string().trim().min(1, "Nama item wajib diisi").max(120),
+  price: z.coerce
+    .number({ message: "Harga item harus berupa angka" })
+    .finite("Harga item tidak valid")
+    .nonnegative("Harga item tidak boleh negatif")
+    .max(999_999_999, "Harga item terlalu besar"),
+  quantity: z.coerce
+    .number({ message: "Jumlah item harus berupa bilangan bulat" })
+    .int("Jumlah item harus berupa bilangan bulat")
+    .positive("Jumlah item minimal 1")
+    .max(99_999, "Jumlah item terlalu besar"),
+});
+
+export const createMidtransSnapSchema = z.object({
+  grossAmount: z.coerce
+    .number({ message: "Nominal pembayaran harus berupa angka" })
+    .finite("Nominal pembayaran tidak valid")
+    .positive("Nominal transaksi Midtrans harus lebih dari Rp 0")
+    .max(999_999_999, "Nominal pembayaran terlalu besar"),
+  discount: z.coerce
+    .number({ message: "Diskon harus berupa angka" })
+    .finite("Diskon tidak valid")
+    .min(0, "Diskon tidak boleh negatif")
+    .max(999_999_999, "Diskon terlalu besar")
+    .default(0),
+  customerName: optionalTrimmed(100, "Nama pelanggan"),
+  items: z
+    .array(midtransSnapItemSchema)
+    .max(100, "Maksimal 100 item per transaksi")
+    .optional(),
+  orderId: z
+    .string()
+    .trim()
+    .min(4, "Order ID minimal 4 karakter")
+    .max(50, "Order ID maksimal 50 karakter")
+    .regex(/^[A-Za-z0-9_-]+$/, "Format Order ID tidak valid")
+    .optional(),
+});
+
 export type PaymentMethodValue = z.infer<typeof paymentMethodSchema>;
 export type CreateSaleInput = z.infer<typeof createSaleSchema>;
 export type ListSalesQuery = z.infer<typeof listSalesQuerySchema>;
 export type DashboardSummaryQuery = z.infer<typeof dashboardSummaryQuerySchema>;
+export type CreateMidtransSnapSchemaInput = z.infer<
+  typeof createMidtransSnapSchema
+>;

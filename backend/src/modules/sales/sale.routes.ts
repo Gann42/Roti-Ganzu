@@ -8,10 +8,11 @@ import {
   createMidtransSnapTokenHandler,
   createSaleHandler,
   getBakeryDashboardSummaryHandler,
+  getMidtransConfigHandler,
   getSaleByIdHandler,
   listSalesHandler,
 } from "./sale.controller.js";
-import { createSaleSchema } from "./sale.schema.js";
+import { createMidtransSnapSchema, createSaleSchema } from "./sale.schema.js";
 
 export const saleRouter = Router();
 
@@ -25,9 +26,15 @@ saleRouter.get(
 );
 
 // Integrasi Midtrans Snap & status untuk kasir (ADMIN & CASHIER)
+saleRouter.get(
+  "/midtrans/config",
+  authorizeRole("ADMIN", "CASHIER"),
+  getMidtransConfigHandler,
+);
 saleRouter.post(
   "/midtrans/snap-token",
   authorizeRole("ADMIN", "CASHIER"),
+  validateRequest(createMidtransSnapSchema),
   createMidtransSnapTokenHandler,
 );
 saleRouter.get(

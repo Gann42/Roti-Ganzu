@@ -75,6 +75,7 @@ export function getBakeryDashboardSummary(days = 7) {
 
 export interface CreateMidtransSnapPayload {
   grossAmount: number;
+  discount?: number;
   customerName?: string | null;
   items?: Array<{
     id: string;
@@ -83,6 +84,13 @@ export interface CreateMidtransSnapPayload {
     quantity: number;
   }>;
   orderId?: string;
+}
+
+export interface MidtransConfigData {
+  enabled: boolean;
+  isProduction: boolean;
+  clientKey: string;
+  snapUrl: string;
 }
 
 export interface MidtransSnapData {
@@ -96,9 +104,15 @@ export interface MidtransStatusData {
   transactionId?: string;
   transactionStatus: string;
   paymentType?: string;
+  bank?: string;
+  vaNumber?: string;
   grossAmount?: string;
   isPaid: boolean;
   statusMessage?: string;
+}
+
+export function getMidtransConfig() {
+  return apiFetch<MidtransConfigData>("/sales/midtrans/config");
 }
 
 export async function createMidtransSnapToken(payload: CreateMidtransSnapPayload) {

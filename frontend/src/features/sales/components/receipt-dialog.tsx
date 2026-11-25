@@ -61,7 +61,9 @@ function buildThermalHtml(sale: SaleRecord, width: ThermalWidth): string {
   const statusLabel =
     sale.paymentMethod === "CASH"
       ? "LUNAS"
-      : "LUNAS (Konfirmasi Kasir)";
+      : sale.paymentMethod === "TRANSFER"
+        ? "LUNAS (Transfer Bank)"
+        : `LUNAS (${paymentMethodLabels[sale.paymentMethod]})`;
 
   return `<!doctype html>
 <html lang="id">
@@ -238,7 +240,9 @@ export function ReceiptDialog({
             <CheckCircle2 className="size-4" aria-hidden="true" />
             {sale.paymentMethod === "CASH"
               ? `Pembayaran Tunai Lunas · ${sale.invoiceNumber}`
-              : `Konfirmasi Manual Kasir · ${sale.invoiceNumber}`}
+              : sale.paymentMethod === "TRANSFER"
+                ? `Pembayaran Transfer Lunas · ${sale.invoiceNumber}`
+                : `Pembayaran ${paymentMethodLabels[sale.paymentMethod]} Lunas · ${sale.invoiceNumber}`}
           </div>
           <div className="inline-flex rounded-lg border bg-card p-0.5 text-xs">
             {(["58mm", "80mm"] as const).map((size) => (

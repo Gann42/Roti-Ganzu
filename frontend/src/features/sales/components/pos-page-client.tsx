@@ -6,6 +6,7 @@ import {
   Building2,
   CheckCircle2,
   Croissant,
+  ExternalLink,
   LoaderCircle,
   Minus,
   Plus,
@@ -40,6 +41,8 @@ import {
   checkMidtransStatus,
   createMidtransSnapToken,
   createSale,
+  getMidtransConfig,
+  type MidtransConfigData,
 } from "../api/sales-api";
 import { ReceiptDialog } from "./receipt-dialog";
 
@@ -48,11 +51,53 @@ interface SnapResult {
   order_id?: string;
   payment_type?: string;
   status_message?: string;
-  va_numbers?: Array<{ bank: string; va_number: string }>;
+  va_numbers?: Array<{ bank?: string; va_number?: string }>;
   permata_va_number?: string;
   bill_key?: string;
   biller_code?: string;
   [key: string]: unknown;
+}
+
+interface PendingMidtransState {
+  orderId: string;
+  snapToken: string;
+  redirectUrl?: string;
+  expectedAmount: number;
+  transactionId?: string;
+  paymentType?: string;
+  vaNumber?: string;
+  bank?: string;
+}
+
+interface CheckoutSnapshot {
+  items: Array<{ productId: string; quantity: number }>;
+  discount: number;
+  grandTotal: number;
+  customerName: string | null;
+  idempotencyKey: string;
+}
+
+function extractVaFromSnapResult(result?: SnapResult): {
+  bank?: string;
+  vaNumber?: string;
+} {
+  if (!result) return {};
+  const firstVa = result.va_numbers?.[0];
+  if (firstVa?.va_number) {
+    return { bank: firstVa.bank, vaNumber: firstVa.va_number };
+  }
+  if (result.permata_va_number) {
+    return { bank: "permata", vaNumber: result.permata_va_number };
+  }
+  if (result.bill_key) {
+    return {
+      bank: "mandiri",
+      vaNumber: result.biller_code
+        ? `${result.biller_code}-${result.bill_key}`
+        : result.bill_key,
+    };
+  }
+  return {};
 }
 
 declare global {
@@ -129,13 +174,13 @@ export function PosPageClient() {
   const [paymentConfirmed, setPaymentConfirmed] = useState(false);
   const [isManualTransfer, setIsManualTransfer] = useState(false);
   const [midtransLoading, setMidtransLoading] = useState(false);
-  const [pendingMidtrans, setPendingMidtrans] = useState<{
-    orderId: string;
-    transactionId?: string;
-    paymentType?: string;
-    vaNumber?: string;
-    bank?: string;
-  } | null>(null);
+  const midtransLoadingRef = useRef(false);
+  const [midtransConfig, setMidtransConfig] = useState<MidtransConfigData | null>(
+    null,
+  );
+  const [snapScriptError, setSnapScriptError] = useState(false);
+  const [pendingMidtrans, setPendingMidtrans] =
+    useState<PendingMidtransState | null>(null);
   const [checkingStatus, setCheckingStatus] = useState(false);
   const [idempotencyKey, setIdempotencyKey] = useState<string>(() =>
     createIdempotencyKey(),
@@ -152,22 +197,61 @@ export function PosPageClient() {
   const refreshCatalog = useCallback(() => setRefreshKey((k) => k + 1), []);
 
   useEffect(() => {
-    const snapUrl =
-      process.env.NEXT_PUBLIC_MIDTRANS_SNAP_URL ||
-      "https://app.sandbox.midtrans.com/snap/snap.js";
-    const clientKey =
-      process.env.NEXT_PUBLIC_MIDTRANS_CLIENT_KEY ||
-      "Mid-client-RgWN5G0z5G-K1Jyk";
+    let active = true;
 
-    if (typeof document === "undefined") return;
-    if (document.getElementById("midtrans-snap-script")) return;
+    async function loadMidtransSnapScript() {
+      let resolvedSnapUrl =
+        process.env.NEXT_PUBLIC_MIDTRANS_SNAP_URL?.trim() ||
+        "https://app.sandbox.midtrans.com/snap/snap.js";
+      let resolvedClientKey =
+        process.env.NEXT_PUBLIC_MIDTRANS_CLIENT_KEY?.trim() || "";
 
-    const script = document.createElement("script");
-    script.id = "midtrans-snap-script";
-    script.src = snapUrl;
-    script.setAttribute("data-client-key", clientKey);
-    script.async = true;
-    document.body.appendChild(script);
+      try {
+        const cfg = await getMidtransConfig();
+        if (!active) return;
+        setMidtransConfig(cfg);
+        if (!cfg.enabled) return;
+        if (cfg.snapUrl) resolvedSnapUrl = cfg.snapUrl;
+        if (cfg.clientKey) resolvedClientKey = cfg.clientKey;
+      } catch {
+        // Fallback ke env publik bila endpoint config belum merespons
+        if (!active) return;
+      }
+
+      if (!resolvedClientKey || typeof document === "undefined") return;
+
+      const existing = document.getElementById(
+        "midtrans-snap-script",
+      ) as HTMLScriptElement | null;
+      if (existing) {
+        if (
+          existing.src === resolvedSnapUrl &&
+          existing.getAttribute("data-client-key") === resolvedClientKey
+        ) {
+          return;
+        }
+        existing.remove();
+      }
+
+      const script = document.createElement("script");
+      script.id = "midtrans-snap-script";
+      script.src = resolvedSnapUrl;
+      script.setAttribute("data-client-key", resolvedClientKey);
+      script.async = true;
+      script.onload = () => {
+        if (active) setSnapScriptError(false);
+      };
+      script.onerror = () => {
+        if (active) setSnapScriptError(true);
+      };
+      document.body.appendChild(script);
+    }
+
+    void loadMidtransSnapScript();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -348,6 +432,7 @@ export function PosPageClient() {
   function commitCart(nextCart: CartLine[]) {
     cartRef.current = nextCart;
     setCart(nextCart);
+    setPendingMidtrans(null);
     syncPaymentAfterCartChange(nextCart);
     resetIdempotency();
   }
@@ -470,24 +555,35 @@ export function PosPageClient() {
     method: PaymentMethod;
     paidAmount: number;
     reference: string | null;
+    snapshot?: CheckoutSnapshot;
   }) {
+    if (submittingRef.current) return;
     submittingRef.current = true;
     setSubmitting(true);
     setCheckoutError(null);
 
+    const snap = params.snapshot;
+    const saleItems =
+      snap?.items ??
+      cart.map((line) => ({
+        productId: line.product.id,
+        quantity: line.quantity,
+      }));
+    const saleDiscount = snap ? snap.discount : parsedDiscount;
+    const saleCustomer =
+      snap !== undefined ? snap.customerName : customerName.trim() || null;
+    const saleIdempotency = snap ? snap.idempotencyKey : idempotencyKey;
+
     try {
       const { sale } = await createSale({
-        idempotencyKey,
-        items: cart.map((line) => ({
-          productId: line.product.id,
-          quantity: line.quantity,
-        })),
+        idempotencyKey: saleIdempotency,
+        items: saleItems,
         paymentMethod: params.method,
         paidAmount: params.paidAmount,
         paymentConfirmed: true,
         referenceNumber: params.reference,
-        discount: parsedDiscount,
-        customerName: customerName.trim() || null,
+        discount: saleDiscount,
+        customerName: saleCustomer,
       });
 
       setCompletedSale(sale);
@@ -528,94 +624,211 @@ export function PosPageClient() {
     }
   }
 
-  async function startMidtransPayment() {
-    if (midtransLoading || submitting || cart.length === 0) return;
+  function openSnapModal(params: {
+    token: string;
+    orderId: string;
+    redirectUrl?: string;
+    snapshot: CheckoutSnapshot;
+  }) {
+    const { token, orderId, redirectUrl, snapshot } = params;
+
     if (typeof window === "undefined" || !window.snap) {
+      setPendingMidtrans({
+        orderId,
+        snapToken: token,
+        redirectUrl,
+        expectedAmount: snapshot.grandTotal,
+      });
+
+      if (redirectUrl) {
+        window.open(redirectUrl, "_blank", "noopener,noreferrer");
+        toast({
+          variant: "info",
+          title: "Halaman Midtrans Dibuka",
+          description:
+            "Popup Snap tidak tersedia, halaman Midtrans dibuka di tab baru. Klik 'Cek Status' setelah pelanggan selesai transfer.",
+        });
+      } else {
+        setCheckoutError(
+          "Script Midtrans Snap belum dimuat. Periksa koneksi internet Anda lalu muat ulang halaman.",
+        );
+      }
+      return;
+    }
+
+    window.snap.pay(token, {
+      onSuccess: (result: SnapResult) => {
+        const refNo = result?.transaction_id || result?.order_id || orderId;
+        void finalizeSale({
+          method: "TRANSFER",
+          paidAmount: snapshot.grandTotal,
+          reference: refNo,
+          snapshot,
+        });
+      },
+      onPending: (result: SnapResult) => {
+        const vaInfo = extractVaFromSnapResult(result);
+
+        setPendingMidtrans({
+          orderId,
+          snapToken: token,
+          redirectUrl,
+          expectedAmount: snapshot.grandTotal,
+          transactionId: result?.transaction_id,
+          paymentType: result?.payment_type,
+          vaNumber: vaInfo.vaNumber,
+          bank: vaInfo.bank,
+        });
+
+        toast({
+          variant: "info",
+          title: "Menunggu Pembayaran Midtrans",
+          description: vaInfo.vaNumber
+            ? `VA ${(vaInfo.bank || "Bank").toUpperCase()}: ${vaInfo.vaNumber}. Klik 'Cek Status' setelah pelanggan selesai membayar.`
+            : result?.payment_type
+              ? `Pembayaran ${result.payment_type.toUpperCase()} (${orderId}) menunggu diselesaikan. Klik 'Cek Status' setelah dibayar.`
+              : `Order ID ${orderId}. Silakan selesaikan pembayaran pada Midtrans.`,
+        });
+      },
+      onError: (result: SnapResult) => {
+        const statusMessage =
+          result?.status_message || "Pembayaran gagal diproses oleh Midtrans.";
+        setCheckoutError(statusMessage);
+        setPendingMidtrans(null);
+        toast({
+          variant: "error",
+          title: "Pembayaran Midtrans Gagal",
+          description: statusMessage,
+        });
+      },
+      onClose: () => {
+        // Jika kasir/pelanggan menutup Snap dengan tombol X setelah memilih bank VA,
+        // Snap menembakkan onClose (bukan onPending). Cek status ke Midtrans agar VA tidak hilang.
+        void (async () => {
+          try {
+            const st = await checkMidtransStatus(orderId);
+            if (
+              st.isPaid ||
+              st.transactionStatus === "settlement" ||
+              st.transactionStatus === "capture"
+            ) {
+              toast({
+                variant: "success",
+                title: "Pembayaran Terverifikasi",
+                description: `Midtrans mengonfirmasi status ${st.transactionStatus}. Menyimpan transaksi...`,
+              });
+              await finalizeSale({
+                method: "TRANSFER",
+                paidAmount: snapshot.grandTotal,
+                reference: st.transactionId || orderId,
+                snapshot,
+              });
+              return;
+            }
+
+            if (st.transactionStatus === "pending") {
+              setPendingMidtrans({
+                orderId,
+                snapToken: token,
+                redirectUrl,
+                expectedAmount: snapshot.grandTotal,
+                transactionId: st.transactionId,
+                paymentType: st.paymentType,
+                vaNumber: st.vaNumber,
+                bank: st.bank,
+              });
+              toast({
+                variant: "info",
+                title: "Menunggu Pembayaran Midtrans",
+                description: st.vaNumber
+                  ? `Nomor VA ${(st.bank || "Bank").toUpperCase()} (${st.vaNumber}) telah dibuat. Klik 'Cek Status' setelah pembayaran selesai.`
+                  : st.paymentType
+                    ? `Pembayaran ${st.paymentType.toUpperCase()} (${orderId}) berstatus pending. Klik 'Cek Status' untuk verifikasi.`
+                    : `Order ID ${orderId} berstatus pending. Klik 'Cek Status' untuk verifikasi.`,
+              });
+              return;
+            }
+
+            toast({
+              variant: "info",
+              title: "Jendela Pembayaran Ditutup",
+              description:
+                "Jendela Snap ditutup sebelum memilih bank. Anda dapat membuka kembali kapan saja.",
+            });
+          } catch {
+            toast({
+              variant: "info",
+              title: "Jendela Pembayaran Ditutup",
+              description:
+                "Jendela Snap ditutup. Kasir dapat mencoba kembali pembayaran.",
+            });
+          }
+        })();
+      },
+    });
+  }
+
+  async function startMidtransPayment() {
+    if (
+      midtransLoadingRef.current ||
+      midtransLoading ||
+      submitting ||
+      cart.length === 0
+    ) {
+      return;
+    }
+
+    if (midtransConfig && !midtransConfig.enabled) {
+      const msg =
+        "Midtrans belum dikonfigurasikan pada server (MIDTRANS_SERVER_KEY / MIDTRANS_CLIENT_KEY kosong). Gunakan mode transfer manual di bawah.";
+      setCheckoutError(msg);
       toast({
         variant: "error",
-        title: "Midtrans Snap belum siap",
-        description:
-          "Script Midtrans Snap belum selesai dimuat. Silakan muat ulang halaman atau periksa koneksi internet.",
+        title: "Midtrans belum aktif",
+        description: msg,
       });
       return;
     }
 
+    const snapshot: CheckoutSnapshot = {
+      items: cart.map((line) => ({
+        productId: line.product.id,
+        quantity: line.quantity,
+      })),
+      discount: parsedDiscount,
+      grandTotal,
+      customerName: customerName.trim() || null,
+      idempotencyKey,
+    };
+
+    midtransLoadingRef.current = true;
     setMidtransLoading(true);
     setCheckoutError(null);
 
     try {
       const res = await createMidtransSnapToken({
-        grossAmount: grandTotal,
+        grossAmount: snapshot.grandTotal,
+        discount: snapshot.discount,
         items: cart.map((line) => ({
           id: line.product.id,
           name: line.product.name,
           quantity: line.quantity,
           price: line.product.sellingPrice,
         })),
-        customerName: customerName.trim() || undefined,
+        customerName: snapshot.customerName || undefined,
       });
 
+      midtransLoadingRef.current = false;
       setMidtransLoading(false);
 
-      window.snap.pay(res.token, {
-        onSuccess: (result: SnapResult) => {
-          const refNo =
-            result?.transaction_id ||
-            result?.order_id ||
-            res.orderId;
-          void finalizeSale({
-            method: "TRANSFER",
-            paidAmount: grandTotal,
-            reference: refNo,
-          });
-        },
-        onPending: (result: SnapResult) => {
-          const vaInfo =
-            result?.va_numbers?.[0] ||
-            (result?.permata_va_number
-              ? { bank: "permata", va_number: result.permata_va_number }
-              : null) ||
-            (result?.bill_key
-              ? {
-                  bank: "mandiri",
-                  va_number: `${result.biller_code || ""}-${result.bill_key}`,
-                }
-              : null);
-
-          setPendingMidtrans({
-            orderId: res.orderId,
-            transactionId: result?.transaction_id,
-            paymentType: result?.payment_type,
-            vaNumber: vaInfo?.va_number,
-            bank: vaInfo?.bank,
-          });
-
-          toast({
-            variant: "info",
-            title: "Menunggu Pembayaran Transfer",
-            description: `Order ID ${res.orderId}. Silakan selesaikan pembayaran ke Virtual Account.`,
-          });
-        },
-        onError: (result: SnapResult) => {
-          const statusMessage =
-            result?.status_message || "Pembayaran gagal diproses oleh Midtrans.";
-          setCheckoutError(statusMessage);
-          toast({
-            variant: "error",
-            title: "Pembayaran Midtrans Gagal",
-            description: statusMessage,
-          });
-        },
-        onClose: () => {
-          toast({
-            variant: "info",
-            title: "Jendela Pembayaran Ditutup",
-            description:
-              "Jendela Snap ditutup. Kasir dapat memeriksa status atau mencoba kembali.",
-          });
-        },
+      openSnapModal({
+        token: res.token,
+        orderId: res.orderId,
+        redirectUrl: res.redirectUrl,
+        snapshot,
       });
     } catch (err) {
+      midtransLoadingRef.current = false;
       setMidtransLoading(false);
       const message = getApiErrorMessage(
         err,
@@ -631,8 +844,9 @@ export function PosPageClient() {
   }
 
   async function handleCheckStatus() {
-    if (!pendingMidtrans || checkingStatus) return;
+    if (!pendingMidtrans || checkingStatus || submitting) return;
     setCheckingStatus(true);
+    setCheckoutError(null);
     try {
       const res = await checkMidtransStatus(pendingMidtrans.orderId);
       if (
@@ -647,21 +861,55 @@ export function PosPageClient() {
         });
         await finalizeSale({
           method: "TRANSFER",
-          paidAmount: grandTotal,
+          paidAmount: pendingMidtrans.expectedAmount,
           reference: res.transactionId || pendingMidtrans.orderId,
         });
       } else if (res.transactionStatus === "pending") {
+        setPendingMidtrans((prev) =>
+          prev
+            ? {
+                ...prev,
+                transactionId: res.transactionId ?? prev.transactionId,
+                paymentType: res.paymentType ?? prev.paymentType,
+                bank: res.bank ?? prev.bank,
+                vaNumber: res.vaNumber ?? prev.vaNumber,
+              }
+            : prev,
+        );
         toast({
           variant: "info",
           title: "Status Masih Pending",
           description:
             "Pelanggan belum menyelesaikan transfer ke Virtual Account.",
         });
-      } else {
+      } else if (res.transactionStatus === "not_found") {
+        toast({
+          variant: "info",
+          title: "Bank Belum Dipilih",
+          description:
+            "Pelanggan belum memilih bank Virtual Account di popup Midtrans. Klik 'Buka Ulang Snap'.",
+        });
+      } else if (
+        res.transactionStatus === "expire" ||
+        res.transactionStatus === "cancel" ||
+        res.transactionStatus === "deny" ||
+        res.transactionStatus === "failure"
+      ) {
+        setPendingMidtrans(null);
+        const msg = `Transaksi Midtrans berstatus "${res.transactionStatus}". Silakan klik bayar untuk membuat tagihan Virtual Account baru.`;
+        setCheckoutError(msg);
         toast({
           variant: "error",
+          title: `Pembayaran ${res.transactionStatus.toUpperCase()}`,
+          description: msg,
+        });
+      } else {
+        toast({
+          variant: "info",
           title: `Status: ${res.transactionStatus}`,
-          description: `Transaksi Midtrans berstatus ${res.transactionStatus}.`,
+          description:
+            res.statusMessage ||
+            `Transaksi Midtrans berstatus ${res.transactionStatus}.`,
         });
       }
     } catch (err) {
@@ -1147,6 +1395,7 @@ export function PosPageClient() {
                     onChange={(e) => {
                       const raw = e.target.value;
                       setDiscountInput(raw);
+                      setPendingMidtrans(null);
                       if (paymentMethod !== "CASH") {
                         const d = Number(raw);
                         const safeD =
@@ -1286,27 +1535,38 @@ export function PosPageClient() {
                     <>
                       {/* Midtrans Snap Card */}
                       <div className="rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs">
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
                           <span className="font-semibold text-primary">
-                            Midtrans Virtual Account
+                            Midtrans Payment Gateway
                           </span>
                           <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
-                            BCA · Mandiri · BNI · BRI · Permata
+                            VA Lengkap · QRIS · E-Wallet
                           </span>
                         </div>
                         <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
                           Klik tombol di bawah untuk menampilkan popup Midtrans
-                          Snap dan mendapatkan nomor Virtual Account tujuan
-                          transfer pelanggan.
+                          Snap (Virtual Account bank lengkap, QRIS, & dompet
+                          digital).
                         </p>
+                        {midtransConfig && !midtransConfig.enabled ? (
+                          <p className="mt-2 rounded-lg border border-amber-600/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-900 dark:text-amber-200">
+                            Kunci Midtrans belum aktif di server. Gunakan opsi
+                            transfer manual di bawah.
+                          </p>
+                        ) : snapScriptError ? (
+                          <p className="mt-2 rounded-lg border border-amber-600/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-900 dark:text-amber-200">
+                            Popup Snap diblokir browser/jaringan; saat bayar,
+                            halaman Midtrans akan dibuka di tab baru.
+                          </p>
+                        ) : null}
                       </div>
 
                       {/* Pending Midtrans State Card */}
                       {pendingMidtrans ? (
                         <div className="space-y-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs">
-                          <div className="flex items-center justify-between">
+                          <div className="flex items-center justify-between gap-2">
                             <span className="font-semibold text-amber-900 dark:text-amber-200">
-                              Menunggu Transfer
+                              Menunggu Pembayaran
                             </span>
                             <span className="font-mono text-[11px] text-amber-800 dark:text-amber-300">
                               {pendingMidtrans.orderId}
@@ -1316,25 +1576,38 @@ export function PosPageClient() {
                           {pendingMidtrans.vaNumber ? (
                             <div className="rounded-lg bg-background/80 p-2 text-center">
                               <p className="text-[10px] uppercase text-muted-foreground">
-                                No. Virtual Account ({pendingMidtrans.bank || "Bank"})
+                                No. Virtual Account (
+                                {(pendingMidtrans.bank || "Bank").toUpperCase()})
                               </p>
                               <p className="font-mono text-base font-bold tracking-wider text-foreground">
                                 {pendingMidtrans.vaNumber}
                               </p>
                             </div>
+                          ) : pendingMidtrans.paymentType ? (
+                            <div className="rounded-lg bg-background/80 p-2 text-center">
+                              <p className="text-[10px] uppercase text-muted-foreground">
+                                Kanal Pembayaran Dipilih
+                              </p>
+                              <p className="font-mono text-sm font-bold uppercase text-foreground">
+                                {pendingMidtrans.paymentType.replace(/_/g, " ")}
+                              </p>
+                            </div>
                           ) : null}
 
-                          <div className="flex gap-2 pt-1">
+                          <div className="grid grid-cols-2 gap-1.5 pt-1">
                             <Button
                               type="button"
                               variant="outline"
                               size="sm"
-                              className="h-8 flex-1 text-xs"
-                              disabled={checkingStatus}
+                              className="h-8 text-xs"
+                              disabled={checkingStatus || submitting}
                               onClick={() => void handleCheckStatus()}
                             >
                               {checkingStatus ? (
-                                <LoaderCircle className="animate-spin" aria-hidden="true" />
+                                <LoaderCircle
+                                  className="animate-spin"
+                                  aria-hidden="true"
+                                />
                               ) : (
                                 <RefreshCw aria-hidden="true" />
                               )}
@@ -1342,22 +1615,51 @@ export function PosPageClient() {
                             </Button>
                             <Button
                               type="button"
-                              variant="secondary"
+                              variant="outline"
                               size="sm"
-                              className="h-8 flex-1 text-xs"
-                              onClick={() => {
-                                void finalizeSale({
-                                  method: "TRANSFER",
-                                  paidAmount: grandTotal,
-                                  reference:
-                                    pendingMidtrans.transactionId ||
-                                    pendingMidtrans.orderId,
-                                });
-                              }}
+                              className="h-8 text-xs"
+                              disabled={submitting}
+                              onClick={() =>
+                                openSnapModal({
+                                  token: pendingMidtrans.snapToken,
+                                  orderId: pendingMidtrans.orderId,
+                                  redirectUrl: pendingMidtrans.redirectUrl,
+                                  snapshot: {
+                                    items: cart.map((line) => ({
+                                      productId: line.product.id,
+                                      quantity: line.quantity,
+                                    })),
+                                    discount: parsedDiscount,
+                                    grandTotal: pendingMidtrans.expectedAmount,
+                                    customerName: customerName.trim() || null,
+                                    idempotencyKey,
+                                  },
+                                })
+                              }
                             >
-                              Konfirmasi Terima
+                              <ExternalLink aria-hidden="true" />
+                              Buka Ulang Snap
                             </Button>
                           </div>
+
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            className="h-8 w-full text-xs"
+                            disabled={submitting || checkingStatus}
+                            onClick={() => {
+                              void finalizeSale({
+                                method: "TRANSFER",
+                                paidAmount: pendingMidtrans.expectedAmount,
+                                reference:
+                                  pendingMidtrans.transactionId ||
+                                  pendingMidtrans.orderId,
+                              });
+                            }}
+                          >
+                            Konfirmasi Terima Manual
+                          </Button>
                         </div>
                       ) : null}
 

@@ -5,9 +5,13 @@ import { asyncHandler } from "../../utils/async-handler.js";
 import { requireUser } from "../../utils/require-user.js";
 import {
   createMidtransSnapToken,
+  getMidtransClientConfig,
   getMidtransTransactionStatus,
 } from "./midtrans.service.js";
-import type { CreateSaleInput } from "./sale.schema.js";
+import type {
+  CreateMidtransSnapSchemaInput,
+  CreateSaleInput,
+} from "./sale.schema.js";
 import {
   dashboardSummaryQuerySchema,
   listSalesQuerySchema,
@@ -86,20 +90,22 @@ export const getBakeryDashboardSummaryHandler = asyncHandler(
   },
 );
 
+export const getMidtransConfigHandler = asyncHandler(
+  async (req: Request, res: Response) => {
+    requireUser(req);
+    const config = getMidtransClientConfig();
+
+    return sendSuccess(res, {
+      message: "Konfigurasi Midtrans POS berhasil diambil",
+      data: config,
+    });
+  },
+);
+
 export const createMidtransSnapTokenHandler = asyncHandler(
   async (req: Request, res: Response) => {
     requireUser(req);
-    const body = req.body as {
-      grossAmount: number;
-      customerName?: string | null;
-      items?: Array<{
-        id: string;
-        name: string;
-        price: number;
-        quantity: number;
-      }>;
-      orderId?: string;
-    };
+    const body = req.body as CreateMidtransSnapSchemaInput;
 
     const result = await createMidtransSnapToken(body);
 
