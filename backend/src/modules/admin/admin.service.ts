@@ -1,5 +1,5 @@
-import { prisma } from "../../lib/prisma.js";
-import type { AuthUser } from "../../types/auth.js";
+import { requireBakeryPrisma } from "../../lib/bakery-prisma.js";
+import type { AuthUser, UserRole } from "../../types/auth.js";
 
 const safeUserSelect = {
   id: true,
@@ -11,13 +11,22 @@ const safeUserSelect = {
   updatedAt: true,
 } as const;
 
+function normalizeRole(role: string): UserRole {
+  return role === "ADMIN" ? "ADMIN" : "CASHIER";
+}
+
 /**
- * Daftar pengguna untuk area admin. Endpoint ini sengaja hanya membaca data
- * dan menjadi bukti penerapan otorisasi berbasis role pada tahap ini.
+ * Daftar pengguna untuk area admin.
  */
-export function listUsers(): Promise<AuthUser[]> {
-  return prisma.user.findMany({
+export async function listUsers(): Promise<AuthUser[]> {
+  const db = requireBakeryPrisma("daftar pengguna admin");
+  const rows = await db.user.findMany({
     select: safeUserSelect,
     orderBy: [{ role: "asc" }, { name: "asc" }],
   });
+
+  return rows.map((row) => ({
+    ...row,
+    role: normalizeRole(row.role),
+  }));
 }

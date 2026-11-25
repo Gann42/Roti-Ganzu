@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 
 import { sendSuccess } from "../../utils/api-response.js";
 import { asyncHandler } from "../../utils/async-handler.js";
+import { requireUser } from "../../utils/require-user.js";
 import {
   listRoomTypesQuerySchema,
   roomTypeInputSchema,
@@ -9,6 +10,7 @@ import {
 } from "./room-type.schema.js";
 import {
   createRoomType,
+  deleteRoomType,
   getRoomType,
   listRoomTypes,
   updateRoomType,
@@ -23,15 +25,12 @@ function routeId(req: Request) {
 export const listRoomTypesHandler = asyncHandler(
   async (req: Request, res: Response) => {
     const query = listRoomTypesQuerySchema.parse(req.query);
-    const roomTypes = await listRoomTypes(query);
+    const { roomTypes, meta } = await listRoomTypes(query);
 
     return sendSuccess(res, {
       message: "Daftar tipe kamar berhasil diambil",
       data: roomTypes,
-      meta: {
-        total: roomTypes.length,
-        active: roomTypes.filter((roomType) => roomType.isActive).length,
-      },
+      meta,
     });
   },
 );
@@ -50,7 +49,7 @@ export const getRoomTypeHandler = asyncHandler(
 export const createRoomTypeHandler = asyncHandler(
   async (req: Request, res: Response) => {
     const input = roomTypeInputSchema.parse(req.body);
-    const roomType = await createRoomType(input);
+    const roomType = await createRoomType(input, requireUser(req).id);
 
     return sendSuccess(res, {
       status: 201,
@@ -63,7 +62,11 @@ export const createRoomTypeHandler = asyncHandler(
 export const updateRoomTypeHandler = asyncHandler(
   async (req: Request, res: Response) => {
     const input = roomTypeInputSchema.parse(req.body);
-    const roomType = await updateRoomType(routeId(req), input);
+    const roomType = await updateRoomType(
+      routeId(req),
+      input,
+      requireUser(req).id,
+    );
 
     return sendSuccess(res, {
       message: "Tipe kamar berhasil diperbarui",
@@ -78,12 +81,24 @@ export const updateRoomTypeStatusHandler = asyncHandler(
     const roomType = await updateRoomTypeStatus(
       routeId(req),
       input.isActive,
+      requireUser(req).id,
     );
 
     return sendSuccess(res, {
       message: input.isActive
         ? "Tipe kamar berhasil diaktifkan"
         : "Tipe kamar berhasil dinonaktifkan",
+      data: roomType,
+    });
+  },
+);
+
+export const deleteRoomTypeHandler = asyncHandler(
+  async (req: Request, res: Response) => {
+    const roomType = await deleteRoomType(routeId(req), requireUser(req).id);
+
+    return sendSuccess(res, {
+      message: "Tipe kamar berhasil dihapus",
       data: roomType,
     });
   },

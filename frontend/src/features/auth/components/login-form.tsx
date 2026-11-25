@@ -3,7 +3,13 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { KeyRound, LoaderCircle, LogIn, Mail, ShieldCheck } from "lucide-react";
+import {
+  Croissant,
+  KeyRound,
+  LoaderCircle,
+  LogIn,
+  Mail,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -24,7 +30,6 @@ function loginErrorMessage(error: unknown) {
     return `Tidak dapat terhubung ke backend di ${resolveApiBaseUrl()}. Pastikan backend berjalan dan origin frontend diizinkan oleh CORS_ORIGIN.`;
   }
 
-  // Tampilkan pesan field dari backend untuk error validasi (422).
   if (error.status === 422) {
     const payload = error.payload as ApiFailure | undefined;
     const errors = payload?.errors;
@@ -79,22 +84,23 @@ export function LoginForm() {
   const busyLabel = submitting ? "Memproses..." : "Memeriksa sesi...";
 
   return (
-    <Card className="w-full max-w-md">
+    <Card className="w-full max-w-md border-border/80 shadow-md">
       <CardHeader className="gap-2">
-        <div className="mb-1 flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
-          <ShieldCheck className="size-5" aria-hidden="true" />
+        <div className="mb-1 flex size-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm">
+          <Croissant className="size-6" aria-hidden="true" />
         </div>
-        <CardTitle className="text-xl">Masuk ke Pohon Inn</CardTitle>
+        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+          GANZU BAKERY · Point of Sale
+        </p>
+        <CardTitle className="font-serif text-2xl">
+          Masuk ke GANZU BAKERY
+        </CardTitle>
         <CardDescription>
-          Gunakan akun Admin atau Resepsionis yang sudah terdaftar.
+          Gunakan akun Admin atau Kasir yang terdaftar untuk membuka kasir dan
+          panel pengelolaan toko.
         </CardDescription>
       </CardHeader>
 
-      {/*
-        Fallback sebelum hydration: form diarahkan ke halaman login itu sendiri
-        dan input sengaja tidak memiliki atribut `name`, sehingga native submit
-        tidak pernah mengirim email/password ke URL atau server.
-      */}
       <form action="/login" method="get" onSubmit={handleSubmit} noValidate>
         <CardContent className="space-y-4">
           <div className="space-y-2">
@@ -113,7 +119,7 @@ export function LoginForm() {
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
-                placeholder="nama@pohoninn.local"
+                placeholder="admin@ganzubakery.local"
                 className="pl-9"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
@@ -161,25 +167,18 @@ export function LoginForm() {
             ) : (
               <LogIn aria-hidden="true" />
             )}
-            {busy ? busyLabel : "Masuk"}
+            {busy ? busyLabel : "Masuk ke POS"}
           </Button>
           <p className="text-center text-xs leading-5 text-muted-foreground">
-            Sesi disimpan pada cookie HTTP-only. Kembali ke{" "}
+            Sesi aman tersimpan pada cookie HTTP-only. Kembali ke{" "}
             <Link
               href="/"
               className="underline underline-offset-4 hover:text-foreground"
             >
-              halaman utama
+              beranda GANZU BAKERY
             </Link>
             .
           </p>
-          {process.env.NODE_ENV !== "production" ? (
-            <p className="text-center text-xs leading-5 text-muted-foreground">
-              Development: gunakan nilai <code>SEED_ADMIN_PASSWORD</code> atau{" "}
-              <code>SEED_RECEPTIONIST_PASSWORD</code> dari{" "}
-              <code>backend/.env</code> tanpa tanda kutip.
-            </p>
-          ) : null}
         </CardFooter>
       </form>
     </Card>

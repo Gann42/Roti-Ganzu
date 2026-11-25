@@ -232,7 +232,7 @@ terkait berubah, sehingga jejak audit tetap tersedia.
 - Jumlah tamu dan jumlah malam harus lebih dari 0.
 - Harga dan seluruh nominal tidak boleh negatif.
 - `subtotal = room_price × number_of_nights`.
-- `total_amount = subtotal − discount + tax`.
+- `total_amount = subtotal − discount + tax + additional_charges_total`.
 - `remaining_amount = total_amount − paid_amount`.
 - Jumlah tamu tidak boleh melebihi kapasitas tipe kamar.
 - Pembayaran `SUCCESS` tidak boleh melebihi total tagihan.

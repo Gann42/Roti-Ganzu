@@ -40,6 +40,24 @@ export function resolveApiBaseUrl() {
   return siteConfig.apiBaseUrl;
 }
 
+/**
+ * Mengubah path aset lokal backend (misalnya `/uploads/products/...`) menjadi URL
+ * penuh terhadap origin API yang sama, sambil membiarkan URL http(s) atau data URL.
+ */
+export function resolveAssetUrl(url?: string | null): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+
+  if (/^(https?:\/\/|data:)/i.test(trimmed)) {
+    return trimmed;
+  }
+
+  const base = resolveApiBaseUrl().replace(/\/api(\/v\d+)?$/i, "");
+  const normalizedPath = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+  return `${base}${normalizedPath}`;
+}
+
 async function requestJson<T>(
   path: string,
   init: RequestInit = {},

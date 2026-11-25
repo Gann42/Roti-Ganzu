@@ -26,6 +26,7 @@ import { RoomStatusBadge } from "./room-status-badge";
 interface RoomsTableProps {
   rooms: Room[];
   isAdmin: boolean;
+  onEdit: (room: Room) => void;
   onStatusChange: (room: Room) => void;
   onDelete: (room: Room) => void;
 }
@@ -33,6 +34,7 @@ interface RoomsTableProps {
 export function RoomsTable({
   rooms,
   isAdmin,
+  onEdit,
   onStatusChange,
   onDelete,
 }: RoomsTableProps) {
@@ -107,18 +109,15 @@ export function RoomsTable({
                           <RefreshCw aria-hidden="true" />
                         </Button>
                         <Button
-                          asChild
+                          type="button"
                           variant="ghost"
                           size="icon"
                           className="size-8"
+                          onClick={() => onEdit(room)}
                           title="Edit kamar"
+                          aria-label={`Edit kamar ${room.roomNumber}`}
                         >
-                          <Link
-                            href={`/dashboard/rooms/${room.id}?edit=1`}
-                            aria-label={`Edit kamar ${room.roomNumber}`}
-                          >
-                            <Pencil aria-hidden="true" />
-                          </Link>
+                          <Pencil aria-hidden="true" />
                         </Button>
                         <Button
                           type="button"
@@ -196,11 +195,14 @@ export function RoomsTable({
                     <RefreshCw aria-hidden="true" />
                     Status
                   </Button>
-                  <Button asChild variant="outline" size="sm">
-                    <Link href={`/dashboard/rooms/${room.id}?edit=1`}>
-                      <Pencil aria-hidden="true" />
-                      Edit
-                    </Link>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onEdit(room)}
+                  >
+                    <Pencil aria-hidden="true" />
+                    Edit
                   </Button>
                   <Button
                     type="button"

@@ -38,7 +38,7 @@ export const roomTypeInputSchema = z.object({
   facilities: facilitiesSchema,
   price: z.coerce
     .number()
-    .min(0, "Harga tidak boleh negatif.")
+    .positive("Harga kamar harus lebih dari 0.")
     .max(1_000_000_000, "Harga terlalu besar."),
   image: optionalText(2_048, "URL gambar"),
 });
@@ -65,6 +65,24 @@ export const listRoomTypesQuerySchema = z.object({
       })
       .transform((value) => value === "true")
       .optional(),
+  ),
+  page: z.preprocess(
+    (value) => {
+      if (value === undefined || value === "") return 1;
+      return Number(firstQueryValue(value));
+    },
+    z.number().int("Halaman harus bilangan bulat.").min(1, "Halaman minimal 1."),
+  ),
+  pageSize: z.preprocess(
+    (value) => {
+      if (value === undefined || value === "") return 10;
+      return Number(firstQueryValue(value));
+    },
+    z
+      .number()
+      .int("Ukuran halaman harus bilangan bulat.")
+      .min(1, "Ukuran halaman minimal 1.")
+      .max(100, "Ukuran halaman maksimal 100."),
   ),
 });
 

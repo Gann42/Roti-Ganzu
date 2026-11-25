@@ -27,6 +27,8 @@ interface RoomFormProps {
   initialRoom?: Room;
   submitting: boolean;
   error?: string | null;
+  /** Dipakai saat form dirender di dalam dialog agar tidak membungkus Card. */
+  embedded?: boolean;
   onSubmit: (input: RoomInput) => Promise<void>;
   onCancel: () => void;
 }
@@ -45,6 +47,7 @@ export function RoomForm({
   initialRoom,
   submitting,
   error,
+  embedded = false,
   onSubmit,
   onCancel,
 }: RoomFormProps) {
@@ -132,15 +135,23 @@ export function RoomForm({
         </Alert>
       ) : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Informasi Kamar</CardTitle>
-          <CardDescription>
-            Kapasitas, harga, luas, dan fasilitas mengikuti tipe kamar yang
-            dipilih.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-5">
+      <Card
+        className={
+          embedded
+            ? "gap-4 border-0 bg-transparent py-0 shadow-none"
+            : undefined
+        }
+      >
+        {embedded ? null : (
+          <CardHeader>
+            <CardTitle>Informasi Kamar</CardTitle>
+            <CardDescription>
+              Kapasitas, harga, luas, dan fasilitas mengikuti tipe kamar yang
+              dipilih.
+            </CardDescription>
+          </CardHeader>
+        )}
+        <CardContent className={embedded ? "px-0" : undefined}>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="roomNumber">
@@ -150,11 +161,12 @@ export function RoomForm({
                 id="roomNumber"
                 value={values.roomNumber}
                 onChange={(event) =>
-                  updateValue("roomNumber", event.target.value.toUpperCase())
+                  updateValue("roomNumber", event.target.value)
                 }
                 placeholder="Contoh: 101"
                 autoComplete="off"
                 maxLength={20}
+                className="uppercase"
                 aria-invalid={Boolean(fieldErrors.roomNumber)}
                 disabled={submitting}
                 required

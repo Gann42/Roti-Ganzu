@@ -11,47 +11,48 @@
     "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia,
     "Times New Roman", serif;
 
-  --background: oklch(0.985 0.006 95);
-  --foreground: oklch(0.235 0.028 150);
-  --card: oklch(0.995 0.003 95);
-  --card-foreground: oklch(0.235 0.028 150);
-  --popover: oklch(0.995 0.003 95);
-  --popover-foreground: oklch(0.235 0.028 150);
-  --primary: oklch(0.395 0.083 154);
-  --primary-foreground: oklch(0.985 0.008 95);
-  --secondary: oklch(0.955 0.014 130);
-  --secondary-foreground: oklch(0.3 0.04 150);
-  --muted: oklch(0.958 0.009 115);
-  --muted-foreground: oklch(0.51 0.018 140);
-  --accent: oklch(0.93 0.028 140);
-  --accent-foreground: oklch(0.28 0.045 150);
+  /* Tema GANZU BAKERY: Cream hangat, Putih bersih, dan Cokelat artisan */
+  --background: oklch(0.976 0.014 82);
+  --foreground: oklch(0.24 0.036 45);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.24 0.036 45);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.24 0.036 45);
+  --primary: oklch(0.38 0.072 48);
+  --primary-foreground: oklch(0.985 0.01 82);
+  --secondary: oklch(0.946 0.022 78);
+  --secondary-foreground: oklch(0.32 0.052 48);
+  --muted: oklch(0.955 0.016 80);
+  --muted-foreground: oklch(0.5 0.032 54);
+  --accent: oklch(0.922 0.034 74);
+  --accent-foreground: oklch(0.29 0.055 48);
   --destructive: oklch(0.577 0.245 27.325);
   --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.905 0.012 120);
-  --input: oklch(0.905 0.012 120);
-  --ring: oklch(0.52 0.08 155);
+  --border: oklch(0.892 0.022 75);
+  --input: oklch(0.885 0.024 75);
+  --ring: oklch(0.52 0.085 52);
 }
 
 .dark {
-  --background: oklch(0.17 0.02 150);
-  --foreground: oklch(0.95 0.01 100);
-  --card: oklch(0.21 0.025 150);
-  --card-foreground: oklch(0.95 0.01 100);
-  --popover: oklch(0.21 0.025 150);
-  --popover-foreground: oklch(0.95 0.01 100);
-  --primary: oklch(0.72 0.09 145);
-  --primary-foreground: oklch(0.18 0.03 150);
-  --secondary: oklch(0.26 0.025 150);
-  --secondary-foreground: oklch(0.95 0.01 100);
-  --muted: oklch(0.25 0.02 150);
-  --muted-foreground: oklch(0.72 0.015 130);
-  --accent: oklch(0.28 0.03 150);
-  --accent-foreground: oklch(0.95 0.01 100);
+  --background: oklch(0.18 0.022 45);
+  --foreground: oklch(0.955 0.015 80);
+  --card: oklch(0.22 0.028 46);
+  --card-foreground: oklch(0.955 0.015 80);
+  --popover: oklch(0.22 0.028 46);
+  --popover-foreground: oklch(0.955 0.015 80);
+  --primary: oklch(0.75 0.092 64);
+  --primary-foreground: oklch(0.2 0.03 45);
+  --secondary: oklch(0.27 0.03 48);
+  --secondary-foreground: oklch(0.955 0.015 80);
+  --muted: oklch(0.26 0.024 46);
+  --muted-foreground: oklch(0.74 0.02 68);
+  --accent: oklch(0.3 0.035 50);
+  --accent-foreground: oklch(0.955 0.015 80);
   --destructive: oklch(0.704 0.191 22.216);
   --destructive-foreground: oklch(0.985 0 0);
   --border: oklch(1 0 0 / 12%);
   --input: oklch(1 0 0 / 16%);
-  --ring: oklch(0.6 0.07 150);
+  --ring: oklch(0.66 0.08 60);
 }
 
 @theme inline {
@@ -86,6 +87,17 @@
   --radius-3xl: calc(var(--radius) + 20px);
 }
 
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 @utility bg-hero-grid {
   background-image:
     linear-gradient(
@@ -109,6 +121,7 @@
 
   html {
     scroll-behavior: smooth;
+    scroll-padding-top: 5.5rem;
   }
 
   body {

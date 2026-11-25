@@ -23,7 +23,8 @@ Dokumentasi proyek dibagi menjadi dua kelompok: **panduan teknis fondasi** dan
 
 ## Status saat ini
 
-Repositori berada pada tahap **fondasi + database + autentikasi/RBAC**:
+Repositori berada pada tahap **fondasi + database + autentikasi/RBAC + master
+data kamar**:
 
 - Frontend Next.js, Tailwind CSS, shadcn/ui, landing page status, halaman login,
   dan status sesi di header.
@@ -32,12 +33,15 @@ Repositori berada pada tahap **fondasi + database + autentikasi/RBAC**:
 - Prisma + PostgreSQL Neon dengan 9 model, migration
   `20261111000000_init_pohon_inn_database`, dan seed data contoh yang
   idempoten.
+- Endpoint master data kamar dan tipe kamar dengan pencarian, filter, pagination,
+  validasi nomor unik, dan pembatasan tulis hanya untuk `ADMIN`.
+- Audit log untuk pembuatan reservasi serta perubahan kamar dan tipe kamar.
 - Endpoint `POST /api/v1/reservations` untuk satu kamar per reservasi dengan
   transaksi `Serializable` dan exclusion constraint PostgreSQL untuk mencegah
   double booking; endpoint ini memerlukan login.
-- Smoke test auth/RBAC dan dokumentasi arsitektur, database, API, serta alur
-  kerja.
+- Smoke test auth/RBAC, smoke test kamar/tipe kamar, dan dokumentasi arsitektur,
+  database, API, serta alur kerja.
 
-Belum ada CRUD master data, endpoint pembayaran/invoice, check-in/out, laporan,
-dashboard, rate limiting login, atau fitur frontend operasional. Fitur-fitur
+Belum ada CRUD pengguna dan tamu, endpoint pembayaran/invoice, check-in/out,
+laporan, dashboard operasional lengkap, atau rate limiting login. Fitur-fitur
 tersebut sengaja tidak dibuat sekaligus.

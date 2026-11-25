@@ -3,6 +3,7 @@ import type { Request, Response } from "express";
 import type { RoomStatus } from "../../generated/prisma/client.js";
 import { sendSuccess } from "../../utils/api-response.js";
 import { asyncHandler } from "../../utils/async-handler.js";
+import { requireUser } from "../../utils/require-user.js";
 import {
   createRoomSchema,
   listRoomsQuerySchema,
@@ -50,7 +51,7 @@ export const getRoomHandler = asyncHandler(
 export const createRoomHandler = asyncHandler(
   async (req: Request, res: Response) => {
     const input = createRoomSchema.parse(req.body);
-    const room = await createRoom(input);
+    const room = await createRoom(input, requireUser(req).id);
 
     return sendSuccess(res, {
       status: 201,
@@ -63,7 +64,7 @@ export const createRoomHandler = asyncHandler(
 export const updateRoomHandler = asyncHandler(
   async (req: Request, res: Response) => {
     const input = updateRoomSchema.parse(req.body);
-    const room = await updateRoom(routeId(req), input);
+    const room = await updateRoom(routeId(req), input, requireUser(req).id);
 
     return sendSuccess(res, {
       message: "Kamar berhasil diperbarui",
@@ -78,6 +79,7 @@ export const updateRoomStatusHandler = asyncHandler(
     const room = await updateRoomStatus(
       routeId(req),
       input.status as RoomStatus,
+      requireUser(req).id,
     );
 
     return sendSuccess(res, {
@@ -89,7 +91,7 @@ export const updateRoomStatusHandler = asyncHandler(
 
 export const deleteRoomHandler = asyncHandler(
   async (req: Request, res: Response) => {
-    const room = await deleteRoom(routeId(req));
+    const room = await deleteRoom(routeId(req), requireUser(req).id);
 
     return sendSuccess(res, {
       message: "Kamar berhasil dihapus",

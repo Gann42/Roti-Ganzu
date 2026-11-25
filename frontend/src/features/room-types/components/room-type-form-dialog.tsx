@@ -123,14 +123,18 @@ function RoomTypeFormContent({
 
     if (values.name.trim().length < 2) {
       nextErrors.name = "Nama tipe kamar minimal 2 karakter.";
+    } else if (values.name.trim().length > 80) {
+      nextErrors.name = "Nama tipe kamar terlalu panjang.";
     }
 
     if (
       !values.price.trim() ||
       !Number.isFinite(price) ||
-      price < 0
+      price <= 0
     ) {
-      nextErrors.price = "Harga wajib diisi dan tidak boleh negatif.";
+      nextErrors.price = "Harga wajib diisi dan harus lebih dari 0.";
+    } else if (price > 1_000_000_000) {
+      nextErrors.price = "Harga terlalu besar.";
     }
 
     if (
@@ -139,10 +143,14 @@ function RoomTypeFormContent({
       capacity < 1
     ) {
       nextErrors.capacity = "Kapasitas minimal 1 orang.";
+    } else if (capacity > 20) {
+      nextErrors.capacity = "Kapasitas maksimal 20 orang.";
     }
 
     if (!values.size.trim() || !Number.isInteger(size) || size < 1) {
       nextErrors.size = "Luas kamar minimal 1 m².";
+    } else if (size > 1_000) {
+      nextErrors.size = "Luas kamar terlalu besar.";
     }
 
     setFieldErrors(nextErrors);
@@ -207,7 +215,7 @@ function RoomTypeFormContent({
               id="type-price"
               type="number"
               inputMode="numeric"
-              min={0}
+              min={1}
               step={1000}
               value={values.price}
               onChange={(event) => updateValue("price", event.target.value)}

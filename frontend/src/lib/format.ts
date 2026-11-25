@@ -43,6 +43,8 @@ export function formatDateOnly(value: string | Date | null | undefined) {
   return dateFormatter.format(date);
 }
 
+export const formatDate = formatDateOnly;
+
 export function formatDateTime(value: string | Date | null | undefined) {
   if (!value) {
     return "-";

@@ -32,4 +32,10 @@ export class ApiError extends Error {
   static unprocessable(message: string, details?: unknown) {
     return new ApiError(422, message, details);
   }
+
+  static tooManyRequests(
+    message = "Terlalu banyak permintaan. Silakan coba beberapa saat lagi.",
+  ) {
+    return new ApiError(429, message);
+  }
 }

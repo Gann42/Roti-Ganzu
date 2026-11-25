@@ -19,6 +19,8 @@ mengakses database secara langsung.
 | --- | --- |
 | `backend/prisma/schema.prisma` | Sumber kebenaran model, enum, relasi, dan index. |
 | `backend/prisma/migrations/20261111000000_init_pohon_inn_database/migration.sql` | Migration awal seluruh tabel, constraint, trigger, dan exclusion constraint. |
+| `backend/prisma/migrations/20261113080000_harden_room_type_constraints/migration.sql` | Indeks nama tipe kamar tanpa membedakan kapitalisasi dan constraint harga positif. |
+| `backend/prisma/migrations/20261117120000_add_check_in_out_tracking/migration.sql` | Waktu/petugas check-in & check-out, total biaya tambahan, dan penyesuaian constraint total tagihan. |
 | `backend/prisma/migrations/migration_lock.toml` | Pengunci provider migration (PostgreSQL). |
 | `backend/prisma/seed.ts` | Seed akun demo, tipe kamar, kamar, dan tamu contoh. |
 | `backend/prisma.config.ts` | Lokasi schema, folder migration, URL CLI, dan perintah seed. |
@@ -70,7 +72,7 @@ Ada tepat **9 model** dan **6 enum**.
 | `capacity` | `SMALLINT` | Harus lebih dari 0. |
 | `size` | `SMALLINT` | Ukuran kamar (m²), harus lebih dari 0. |
 | `facilities` | `TEXT[]` | Array fasilitas. |
-| `price` | `DECIMAL(12,2)` | Harga contoh per malam, tidak boleh negatif. |
+| `price` | `DECIMAL(12,2)` | Harga contoh per malam, harus lebih dari 0. |
 | `image` | `TEXT` | Opsional. |
 | `is_active` | `BOOLEAN` | Default `true`. |
 | `created_at`, `updated_at` | `TIMESTAMP(3)` | Audit waktu. |
@@ -115,11 +117,16 @@ Ada tepat **9 model** dan **6 enum**.
 | `subtotal` | `DECIMAL(12,2)` | `room_price × number_of_nights`. |
 | `discount` | `DECIMAL(12,2)` | Default 0. |
 | `tax` | `DECIMAL(12,2)` | Default 0. |
-| `total_amount` | `DECIMAL(12,2)` | `subtotal − discount + tax`. |
+| `total_amount` | `DECIMAL(12,2)` | `subtotal − discount + tax + additional_charges_total`. |
+| `additional_charges_total` | `DECIMAL(12,2)` | Total biaya tambahan yang sudah masuk ke tagihan reservasi. Default 0. |
 | `paid_amount` | `DECIMAL(12,2)` | Disinkronkan trigger dari pembayaran `SUCCESS`. |
 | `remaining_amount` | `DECIMAL(12,2)` | `total_amount − paid_amount`. |
 | `status` | `reservation_status` | `PENDING`, `CONFIRMED`, `CHECKED_IN`, `CHECKED_OUT`, `CANCELLED`. |
-| `notes` | `TEXT` | Opsional. |
+| `check_in_at` | `TIMESTAMP(3)` | Waktu check-in diproses. |
+| `check_in_by` | `TEXT` | Foreign key ke `users.id`; petugas yang memproses check-in. |
+| `check_out_at` | `TIMESTAMP(3)` | Waktu check-out diproses. |
+| `check_out_by` | `TEXT` | Foreign key ke `users.id`; petugas yang memproses check-out. |
+| `notes` | `TEXT` | Opsional; juga menampung jejak ringkas check-in/check-out. |
 | `created_by` | `TEXT` | Foreign key ke `users.id`. |
 | `created_at`, `updated_at` | `TIMESTAMP(3)` | Audit waktu. |
 
@@ -194,6 +201,7 @@ Ada tepat **9 model** dan **6 enum**.
 | --- | --- | --- |
 | `users.email` | `users` | Satu akun per email. |
 | `room_types.name` | `room_types` | Nama tipe kamar unik. |
+| `room_types_name_lower_key` | `room_types` | Nama tipe kamar unik tanpa membedakan kapitalisasi (`LOWER(name)`). |
 | `rooms.room_number` | `rooms` | Nomor kamar unik. |
 | `guests.identity_number` | `guests` | Nomor identitas unik bila diisi. |
 | `reservations.reservation_code` | `reservations` | Kode reservasi unik. |
@@ -210,15 +218,16 @@ langsung di schema Prisma.
 | --- | --- |
 | `room_types_capacity_positive_check` | `capacity > 0`. |
 | `room_types_size_positive_check` | `size > 0`. |
-| `room_types_price_non_negative_check` | `price >= 0`. |
+| `room_types_price_positive_check` | `price > 0`. |
 | `rooms_floor_non_negative_check` | `floor >= 0`. |
 | `reservations_stay_dates_check` | `check_out_date > check_in_date`. |
 | `reservations_guests_positive_check` | `number_of_guests > 0`. |
 | `reservations_nights_positive_check` | `number_of_nights > 0`. |
 | `reservations_room_price_non_negative_check` | `room_price >= 0`. |
 | `reservations_amounts_non_negative_check` | Seluruh nominal reservasi `>= 0`. |
+| `reservations_additional_charges_total_non_negative_check` | `additional_charges_total >= 0`. |
 | `reservations_subtotal_check` | `subtotal = room_price × number_of_nights`. |
-| `reservations_total_amount_check` | `total_amount = subtotal − discount + tax`. |
+| `reservations_total_amount_check` | `total_amount = subtotal − discount + tax + additional_charges_total`. |
 | `reservations_remaining_amount_check` | `remaining_amount = total_amount − paid_amount`. |
 | `payments_amount_positive_check` | `amount > 0`. |
 | `additional_charges_values_check` | `quantity > 0`, harga tidak negatif, dan `total_price = quantity × unit_price`. |
@@ -341,10 +350,12 @@ ada.
 
 ## 7. Migration
 
-Migration awal:
+Migration yang tersedia:
 
 ```text
 backend/prisma/migrations/20261111000000_init_pohon_inn_database/
+backend/prisma/migrations/20261113080000_harden_room_type_constraints/
+backend/prisma/migrations/20261117120000_add_check_in_out_tracking/
 ```
 
 Status migration dapat diperiksa dari folder `backend`:
@@ -374,7 +385,9 @@ Catatan:
 - Commit `schema.prisma` dan folder migration, tetapi jangan commit generated
   client atau `.env`.
 - Database Neon saat ini sudah memiliki migration
-  `20261111000000_init_pohon_inn_database` berstatus **applied**.
+  `20261111000000_init_pohon_inn_database`,
+  `20261113080000_harden_room_type_constraints`, dan
+  `20261117120000_add_check_in_out_tracking` berstatus **applied**.
 
 ## 8. Seed data contoh
 

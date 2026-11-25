@@ -7,7 +7,7 @@ import { ApiError } from "../utils/api-error.js";
 import { asyncHandler } from "../utils/async-handler.js";
 
 /**
- * Token diambil dari cookie HttpOnly (browser) atau header
+ * Token diambil dari cookie HttpOnly (`ganzu_bakery_session`) atau header
  * `Authorization: Bearer <token>` (klien API).
  */
 function extractToken(req: Request): string | null {

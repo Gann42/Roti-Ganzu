@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import {
   DoorOpen,
+  Eye,
   Info,
   LoaderCircle,
   Pencil,
@@ -13,6 +15,7 @@ import {
   Search,
   SearchX,
   Tags,
+  Trash2,
   Users,
   X,
 } from "lucide-react";
@@ -33,6 +36,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/features/auth";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { getApiErrorMessage } from "@/lib/api-error";
@@ -45,20 +49,28 @@ import {
   updateRoomType,
   updateRoomTypeStatus,
 } from "../api/room-types-api";
+import { DeleteRoomTypeDialog } from "./delete-room-type-dialog";
 import { RoomTypeFormDialog } from "./room-type-form-dialog";
+import { RoomTypesPagination } from "./room-types-pagination";
 
 interface RoomTypeListMeta {
+  page: number;
+  pageSize: number;
   total: number;
+  totalPages: number;
   active: number;
 }
 
 export function RoomTypesPageClient() {
   const { user } = useAuth();
+  const { toast } = useToast();
   const isAdmin = user?.role === "ADMIN";
 
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search);
   const [activeFilter, setActiveFilter] = useState<"" | "true" | "false">("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const [roomTypes, setRoomTypes] = useState<RoomTypeWithCount[]>([]);
   const [meta, setMeta] = useState<RoomTypeListMeta | null>(null);
@@ -80,6 +92,11 @@ export function RoomTypesPageClient() {
   const [toggling, setToggling] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
 
+  const [deleteTarget, setDeleteTarget] = useState<RoomTypeWithCount | null>(
+    null,
+  );
+  const [deleteOpen, setDeleteOpen] = useState(false);
+
   const refresh = useCallback(() => setRefreshKey((key) => key + 1), []);
 
   useEffect(() => {
@@ -96,16 +113,32 @@ export function RoomTypesPageClient() {
             activeFilter === ""
               ? undefined
               : activeFilter === "true",
+          page,
+          pageSize,
         });
 
         if (!active) return;
 
         setRoomTypes(result.roomTypes);
         setMeta(
-          result.meta ?? {
-            total: result.roomTypes.length,
-            active: result.roomTypes.filter((type) => type.isActive).length,
-          },
+          result.meta
+            ? {
+                page: result.meta.page ?? page,
+                pageSize: result.meta.pageSize ?? pageSize,
+                total: result.meta.total,
+                totalPages:
+                  result.meta.totalPages ??
+                  Math.max(1, Math.ceil(result.meta.total / pageSize)),
+                active: result.meta.active,
+              }
+            : {
+                page,
+                pageSize,
+                total: result.roomTypes.length,
+                totalPages: 1,
+                active: result.roomTypes.filter((type) => type.isActive)
+                  .length,
+              },
         );
       } catch (loadError) {
         if (!active) return;
@@ -125,7 +158,7 @@ export function RoomTypesPageClient() {
     return () => {
       active = false;
     };
-  }, [debouncedSearch, activeFilter, refreshKey]);
+  }, [debouncedSearch, activeFilter, page, pageSize, refreshKey]);
 
   function openCreateDialog() {
     setEditingType(null);
@@ -146,18 +179,35 @@ export function RoomTypesPageClient() {
     try {
       if (editingType) {
         await updateRoomType(editingType.id, input);
+        toast({
+          variant: "success",
+          title: "Tipe kamar diperbarui",
+          description: `Perubahan tipe ${input.name} berhasil disimpan.`,
+        });
       } else {
         await createRoomType(input);
+        setPage(1);
+        toast({
+          variant: "success",
+          title: "Tipe kamar ditambahkan",
+          description: `${input.name} berhasil ditambahkan.`,
+        });
       }
+
       setFormOpen(false);
       refresh();
     } catch (submitError) {
-      setFormError(
-        getApiErrorMessage(
-          submitError,
-          "Tipe kamar gagal disimpan. Silakan coba lagi.",
-        ),
+      const message = getApiErrorMessage(
+        submitError,
+        "Tipe kamar gagal disimpan. Silakan coba lagi.",
       );
+
+      setFormError(message);
+      toast({
+        variant: "error",
+        title: "Gagal menyimpan tipe kamar",
+        description: message,
+      });
     } finally {
       setSubmitting(false);
     }
@@ -176,18 +226,37 @@ export function RoomTypesPageClient() {
     setStatusError(null);
 
     try {
-      await updateRoomTypeStatus(statusTarget.id, !statusTarget.isActive);
+      const nextActive = !statusTarget.isActive;
+      await updateRoomTypeStatus(statusTarget.id, nextActive);
       setStatusOpen(false);
       refresh();
+      toast({
+        variant: "success",
+        title: nextActive ? "Tipe kamar diaktifkan" : "Tipe kamar dinonaktifkan",
+        description: `${statusTarget.name} berhasil ${nextActive ? "diaktifkan" : "dinonaktifkan"}.`,
+      });
     } catch (toggleError) {
-      setStatusError(
-        getApiErrorMessage(
-          toggleError,
-          "Status tipe kamar gagal diubah. Silakan coba lagi.",
-        ),
+      const message = getApiErrorMessage(
+        toggleError,
+        "Status tipe kamar gagal diubah. Silakan coba lagi.",
       );
+
+      setStatusError(message);
+      toast({
+        variant: "error",
+        title: "Gagal mengubah status",
+        description: message,
+      });
     } finally {
       setToggling(false);
+    }
+  }
+
+  function handleDeleted() {
+    if (roomTypes.length === 1 && page > 1) {
+      setPage((current) => current - 1);
+    } else {
+      refresh();
     }
   }
 
@@ -277,7 +346,7 @@ export function RoomTypesPageClient() {
           </span>
           <div>
             <p className="text-[11px] text-muted-foreground">
-              Kamar terdaftar (hasil tampil)
+              Kamar pada halaman ini
             </p>
             <p className="text-lg font-semibold leading-tight tabular-nums">
               {formatNumber(totalRooms)}
@@ -303,7 +372,10 @@ export function RoomTypesPageClient() {
               <Input
                 id="type-search"
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setPage(1);
+                }}
                 placeholder="Nama atau deskripsi tipe..."
                 className="pl-9"
               />
@@ -320,9 +392,10 @@ export function RoomTypesPageClient() {
             <Select
               id="type-active-filter"
               value={activeFilter}
-              onChange={(event) =>
-                setActiveFilter(event.target.value as "" | "true" | "false")
-              }
+              onChange={(event) => {
+                setActiveFilter(event.target.value as "" | "true" | "false");
+                setPage(1);
+              }}
             >
               <option value="">Semua status</option>
               <option value="true">Aktif</option>
@@ -338,6 +411,7 @@ export function RoomTypesPageClient() {
               onClick={() => {
                 setSearch("");
                 setActiveFilter("");
+                setPage(1);
               }}
               disabled={!hasFilters}
             >
@@ -387,7 +461,12 @@ export function RoomTypesPageClient() {
                 {roomTypes.map((roomType) => (
                   <TableRow key={roomType.id}>
                     <TableCell className="max-w-64 pl-5">
-                      <p className="truncate font-medium">{roomType.name}</p>
+                      <Link
+                        href={`/dashboard/room-types/${roomType.id}`}
+                        className="block truncate font-medium hover:underline"
+                      >
+                        {roomType.name}
+                      </Link>
                       <p className="truncate text-xs text-muted-foreground">
                         {roomType.description || "Tanpa deskripsi"}
                       </p>
@@ -397,7 +476,10 @@ export function RoomTypesPageClient() {
                     </TableCell>
                     <TableCell>
                       <span className="inline-flex items-center gap-1.5">
-                        <Users className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                        <Users
+                          className="size-3.5 text-muted-foreground"
+                          aria-hidden="true"
+                        />
                         {roomType.capacity}
                       </span>
                     </TableCell>
@@ -438,50 +520,81 @@ export function RoomTypesPageClient() {
                           Aktif
                         </Badge>
                       ) : (
-                        <Badge variant="outline" className="text-muted-foreground">
+                        <Badge
+                          variant="outline"
+                          className="text-muted-foreground"
+                        >
                           Nonaktif
                         </Badge>
                       )}
                     </TableCell>
                     <TableCell className="pr-5 text-right">
-                      {isAdmin ? (
-                        <div className="flex items-center justify-end gap-1">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="size-8"
-                            onClick={() => openEditDialog(roomType)}
-                            title="Edit tipe kamar"
-                            aria-label={`Edit tipe kamar ${roomType.name}`}
+                      <div className="flex items-center justify-end gap-1">
+                        <Button
+                          asChild
+                          variant="ghost"
+                          size="icon"
+                          className="size-8"
+                          title="Lihat detail"
+                        >
+                          <Link
+                            href={`/dashboard/room-types/${roomType.id}`}
+                            aria-label={`Lihat detail tipe kamar ${roomType.name}`}
                           >
-                            <Pencil aria-hidden="true" />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className={
-                              roomType.isActive
-                                ? "size-8 text-destructive hover:text-destructive"
-                                : "size-8 text-emerald-600 hover:text-emerald-600"
-                            }
-                            onClick={() => openStatusDialog(roomType)}
-                            title={
-                              roomType.isActive ? "Nonaktifkan" : "Aktifkan"
-                            }
-                            aria-label={`${roomType.isActive ? "Nonaktifkan" : "Aktifkan"} tipe kamar ${roomType.name}`}
-                          >
-                            {roomType.isActive ? (
-                              <PowerOff aria-hidden="true" />
-                            ) : (
-                              <Power aria-hidden="true" />
-                            )}
-                          </Button>
-                        </div>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">-</span>
-                      )}
+                            <Eye aria-hidden="true" />
+                          </Link>
+                        </Button>
+                        {isAdmin ? (
+                          <>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-8"
+                              onClick={() => openEditDialog(roomType)}
+                              title="Edit tipe kamar"
+                              aria-label={`Edit tipe kamar ${roomType.name}`}
+                            >
+                              <Pencil aria-hidden="true" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className={
+                                roomType.isActive
+                                  ? "size-8 text-destructive hover:text-destructive"
+                                  : "size-8 text-emerald-600 hover:text-emerald-600"
+                              }
+                              onClick={() => openStatusDialog(roomType)}
+                              title={
+                                roomType.isActive ? "Nonaktifkan" : "Aktifkan"
+                              }
+                              aria-label={`${roomType.isActive ? "Nonaktifkan" : "Aktifkan"} tipe kamar ${roomType.name}`}
+                            >
+                              {roomType.isActive ? (
+                                <PowerOff aria-hidden="true" />
+                              ) : (
+                                <Power aria-hidden="true" />
+                              )}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-8 text-destructive hover:text-destructive"
+                              onClick={() => {
+                                setDeleteTarget(roomType);
+                                setDeleteOpen(true);
+                              }}
+                              title="Hapus tipe kamar"
+                              aria-label={`Hapus tipe kamar ${roomType.name}`}
+                            >
+                              <Trash2 aria-hidden="true" />
+                            </Button>
+                          </>
+                        ) : null}
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -497,7 +610,12 @@ export function RoomTypesPageClient() {
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="font-semibold">{roomType.name}</p>
+                    <Link
+                      href={`/dashboard/room-types/${roomType.id}`}
+                      className="font-semibold hover:underline"
+                    >
+                      {roomType.name}
+                    </Link>
                     <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
                       {roomType.description || "Tanpa deskripsi"}
                     </p>
@@ -558,35 +676,74 @@ export function RoomTypesPageClient() {
                   </div>
                 ) : null}
 
-                {isAdmin ? (
-                  <div className="mt-3 flex gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => openEditDialog(roomType)}
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button asChild variant="outline" size="sm">
+                    <Link
+                      href={`/dashboard/room-types/${roomType.id}`}
+                      aria-label={`Lihat detail tipe kamar ${roomType.name}`}
                     >
-                      <Pencil aria-hidden="true" />
-                      Edit
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => openStatusDialog(roomType)}
-                    >
-                      {roomType.isActive ? (
-                        <PowerOff aria-hidden="true" />
-                      ) : (
-                        <Power aria-hidden="true" />
-                      )}
-                      {roomType.isActive ? "Nonaktifkan" : "Aktifkan"}
-                    </Button>
-                  </div>
-                ) : null}
+                      <Eye aria-hidden="true" />
+                      Detail
+                    </Link>
+                  </Button>
+                  {isAdmin ? (
+                    <>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => openEditDialog(roomType)}
+                      >
+                        <Pencil aria-hidden="true" />
+                        Edit
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => openStatusDialog(roomType)}
+                      >
+                        {roomType.isActive ? (
+                          <PowerOff aria-hidden="true" />
+                        ) : (
+                          <Power aria-hidden="true" />
+                        )}
+                        {roomType.isActive ? "Nonaktifkan" : "Aktifkan"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="text-destructive hover:text-destructive"
+                        onClick={() => {
+                          setDeleteTarget(roomType);
+                          setDeleteOpen(true);
+                        }}
+                      >
+                        <Trash2 aria-hidden="true" />
+                        Hapus
+                      </Button>
+                    </>
+                  ) : null}
+                </div>
               </div>
             ))}
           </div>
+
+          {meta ? (
+            <RoomTypesPagination
+              page={meta.page}
+              pageSize={meta.pageSize}
+              total={meta.total}
+              totalPages={meta.totalPages}
+              disabled={loading}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setPage(1);
+              }}
+            />
+          ) : null}
         </>
       ) : !error ? (
         <div className="rounded-xl border border-dashed bg-card px-6 py-14 text-center">
@@ -607,17 +764,28 @@ export function RoomTypesPageClient() {
               ? "Coba ubah kata kunci atau reset filter."
               : "Tambahkan tipe kamar pertama untuk menentukan harga dan kapasitas."}
           </p>
-          {isAdmin && !hasFilters ? (
-            <Button
-              type="button"
-              size="sm"
-              className="mt-4"
-              onClick={openCreateDialog}
-            >
-              <Plus aria-hidden="true" />
-              Tambah Tipe Kamar
-            </Button>
-          ) : null}
+          <div className="mt-4 flex justify-center gap-2">
+            {hasFilters ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setSearch("");
+                  setActiveFilter("");
+                  setPage(1);
+                }}
+              >
+                Reset Filter
+              </Button>
+            ) : null}
+            {isAdmin && !hasFilters ? (
+              <Button type="button" size="sm" onClick={openCreateDialog}>
+                <Plus aria-hidden="true" />
+                Tambah Tipe Kamar
+              </Button>
+            ) : null}
+          </div>
         </div>
       ) : null}
 
@@ -684,6 +852,17 @@ export function RoomTypesPageClient() {
           </div>
         </div>
       </Dialog>
+
+      <DeleteRoomTypeDialog
+        key={deleteTarget?.id ?? "none"}
+        roomType={deleteTarget}
+        open={deleteOpen}
+        onOpenChange={(open) => {
+          setDeleteOpen(open);
+          if (!open) setDeleteTarget(null);
+        }}
+        onDeleted={handleDeleted}
+      />
     </div>
   );
 }

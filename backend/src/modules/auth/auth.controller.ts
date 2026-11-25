@@ -2,10 +2,18 @@ import type { Request, Response } from "express";
 
 import { sendSuccess } from "../../utils/api-response.js";
 import { asyncHandler } from "../../utils/async-handler.js";
-import { clearAuthCookie, setAuthCookie } from "./auth.cookies.js";
+import {
+  AUTH_COOKIE_NAME,
+  clearAuthCookie,
+  setAuthCookie,
+} from "./auth.cookies.js";
 import type { LoginInput } from "./auth.schema.js";
-import { login } from "./auth.service.js";
-import { signAccessToken } from "./auth.tokens.js";
+import {
+  findActiveUserById,
+  login,
+  recordLogoutActivity,
+} from "./auth.service.js";
+import { signAccessToken, verifyAccessToken } from "./auth.tokens.js";
 
 export const loginHandler = asyncHandler(
   async (req: Request, res: Response) => {
@@ -23,14 +31,34 @@ export const loginHandler = asyncHandler(
   },
 );
 
-export const logoutHandler = (_req: Request, res: Response) => {
-  clearAuthCookie(res);
+export const logoutHandler = asyncHandler(
+  async (req: Request, res: Response) => {
+    // Jika sesi valid sedang aktif, catat aktivitas LOGOUT tanpa pernah menyimpan token/cookie.
+    const cookieToken =
+      typeof req.cookies?.[AUTH_COOKIE_NAME] === "string"
+        ? (req.cookies[AUTH_COOKIE_NAME] as string)
+        : null;
 
-  return sendSuccess(res, {
-    message: "Logout berhasil",
-    data: null,
-  });
-};
+    if (cookieToken) {
+      try {
+        const payload = verifyAccessToken(cookieToken);
+        const activeUser = await findActiveUserById(payload.sub);
+        if (activeUser) {
+          await recordLogoutActivity(activeUser);
+        }
+      } catch {
+        // Token kedaluwarsa/tidak valid tetap dibersihkan tanpa menggagalkan logout.
+      }
+    }
+
+    clearAuthCookie(res);
+
+    return sendSuccess(res, {
+      message: "Logout berhasil",
+      data: null,
+    });
+  },
+);
 
 export const meHandler = (req: Request, res: Response) => {
   return sendSuccess(res, {

@@ -294,12 +294,12 @@ Roadmap ini mengikuti empat minggu tugas POS Intern. Jika mentor memiliki target
 
 ## Milestone
 
-| Milestone | Target | Kriteria |
-| --- | --- | --- |
-| M1 | Akhir Minggu 1 | Login, RBAC, master data |
-| M2 | Akhir Minggu 2 | Reservasi, ketersediaan, kalender, anti-double booking |
-| M3 | Akhir Minggu 3 | Pembayaran, invoice, check-in/out |
-| M4 | Akhir Minggu 4 | Dashboard, laporan, pengujian, dokumentasi, demo |
+| Milestone | Target | Kriteria | Status |
+| --- | --- | --- | :---: |
+| M1 | Akhir Minggu 1 | Login, RBAC, master data (kamar, tipe kamar, tamu) | **SELESAI (100%)** |
+| M2 | Akhir Minggu 2 | Reservasi, ketersediaan, pencegahan double booking PostgreSQL | **SELESAI (100%)** |
+| M3 | Akhir Minggu 3 | Pembayaran, deposit/pelunasan, invoice, check-in/out | **SELESAI (100%)** |
+| M4 | Akhir Minggu 4 | Dashboard, laporan analitik, ekspor CSV, audit log, testing, dokumentasi | **SELESAI (100%)** |
 
 ---
 

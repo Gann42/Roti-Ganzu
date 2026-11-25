@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 
+import { ToastProvider } from "@/components/ui/toast";
 import { siteConfig } from "@/config/site";
 import { AuthProvider } from "@/features/auth";
 
@@ -16,8 +17,10 @@ export const metadata: Metadata = {
   description: siteConfig.description,
   applicationName: siteConfig.name,
   keywords: [
-    "hotel management",
-    "Pohon Inn",
+    "GANZU BAKERY",
+    "Bakery POS",
+    "Point of Sale",
+    "Kasir Toko Roti",
     "Next.js",
     "Express",
     "Prisma",
@@ -26,7 +29,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#2f5d46",
+  themeColor: "#5c3a21",
 };
 
 export default function RootLayout({
@@ -35,9 +38,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" className="scroll-smooth">
+    <html lang="id" className="scroll-smooth" data-scroll-behavior="smooth">
       <body className="min-h-screen bg-background font-sans text-foreground antialiased">
-        <AuthProvider>{children}</AuthProvider>
+        <AuthProvider>
+          <ToastProvider>{children}</ToastProvider>
+        </AuthProvider>
       </body>
     </html>
   );

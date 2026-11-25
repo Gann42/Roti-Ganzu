@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import {
   BedDouble,
   BrushCleaning,
@@ -25,14 +24,16 @@ import { getApiErrorMessage } from "@/lib/api-error";
 import { formatNumber } from "@/lib/format";
 import type {
   Room,
+  RoomInput,
   RoomListMeta,
   RoomStatus,
   RoomTypeWithCount,
 } from "@/types/room";
 
-import { listRooms } from "../api/rooms-api";
+import { createRoom, listRooms, updateRoom } from "../api/rooms-api";
 import { ChangeStatusDialog } from "./change-status-dialog";
 import { DeleteRoomDialog } from "./delete-room-dialog";
+import { RoomFormDialog } from "./room-form-dialog";
 import { RoomsFilters } from "./rooms-filters";
 import { RoomsPagination } from "./rooms-pagination";
 import { RoomsTable } from "./rooms-table";
@@ -89,9 +90,16 @@ export function RoomsPageClient() {
 
   const [data, setData] = useState<RoomsData | null>(null);
   const [roomTypes, setRoomTypes] = useState<RoomTypeWithCount[]>([]);
+  const [roomTypesLoading, setRoomTypesLoading] = useState(true);
+  const [roomTypesError, setRoomTypesError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingRoom, setEditingRoom] = useState<Room | null>(null);
+  const [formSubmitting, setFormSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const [statusRoom, setStatusRoom] = useState<Room | null>(null);
   const [statusOpen, setStatusOpen] = useState(false);
@@ -103,13 +111,21 @@ export function RoomsPageClient() {
   useEffect(() => {
     let active = true;
 
-    listRoomTypes()
+    listRoomTypes({ pageSize: 100 })
       .then((result) => {
         if (active) setRoomTypes(result.roomTypes);
       })
-      .catch(() => {
-        // Filter tipe tetap dapat dipakai tanpa daftar tipe; error utama
-        // ditampilkan dari pemuatan kamar.
+      .catch((loadError) => {
+        if (!active) return;
+        setRoomTypesError(
+          getApiErrorMessage(
+            loadError,
+            "Tidak dapat memuat tipe kamar. Filter tipe dan form kamar membutuhkan data ini.",
+          ),
+        );
+      })
+      .finally(() => {
+        if (active) setRoomTypesLoading(false);
       });
 
     return () => {
@@ -179,6 +195,48 @@ export function RoomsPageClient() {
 
   const hasFilters = Boolean(search || roomTypeId || floor || status);
 
+  function openCreateDialog() {
+    setEditingRoom(null);
+    setFormError(null);
+    setFormOpen(true);
+  }
+
+  function openEditDialog(room: Room) {
+    setEditingRoom(room);
+    setFormError(null);
+    setFormOpen(true);
+  }
+
+  async function handleFormSubmit(input: RoomInput) {
+    setFormSubmitting(true);
+    setFormError(null);
+
+    try {
+      if (editingRoom) {
+        await updateRoom(editingRoom.id, input);
+        refresh();
+      } else {
+        await createRoom(input);
+        setPage(1);
+        refresh();
+      }
+
+      setFormOpen(false);
+      setEditingRoom(null);
+    } catch (submitError) {
+      setFormError(
+        getApiErrorMessage(
+          submitError,
+          editingRoom
+            ? "Perubahan kamar gagal disimpan. Silakan coba lagi."
+            : "Kamar gagal ditambahkan. Silakan coba lagi.",
+        ),
+      );
+    } finally {
+      setFormSubmitting(false);
+    }
+  }
+
   function handleDeleted() {
     if (data && data.rooms.length === 1 && page > 1) {
       setPage((current) => current - 1);
@@ -219,11 +277,9 @@ export function RoomsPageClient() {
             Muat Ulang
           </Button>
           {isAdmin ? (
-            <Button asChild size="sm">
-              <Link href="/dashboard/rooms/create">
-                <Plus aria-hidden="true" />
-                Tambah Kamar
-              </Link>
+            <Button type="button" size="sm" onClick={openCreateDialog}>
+              <Plus aria-hidden="true" />
+              Tambah Kamar
             </Button>
           ) : null}
         </div>
@@ -328,6 +384,7 @@ export function RoomsPageClient() {
           <RoomsTable
             rooms={data.rooms}
             isAdmin={Boolean(isAdmin)}
+            onEdit={openEditDialog}
             onStatusChange={(room) => {
               setStatusRoom(room);
               setStatusOpen(true);
@@ -379,11 +436,9 @@ export function RoomsPageClient() {
               </Button>
             ) : null}
             {isAdmin && !hasFilters ? (
-              <Button asChild size="sm">
-                <Link href="/dashboard/rooms/create">
-                  <Plus aria-hidden="true" />
-                  Tambah Kamar
-                </Link>
+              <Button type="button" size="sm" onClick={openCreateDialog}>
+                <Plus aria-hidden="true" />
+                Tambah Kamar
               </Button>
             ) : null}
           </div>
@@ -395,6 +450,24 @@ export function RoomsPageClient() {
         open={statusOpen}
         onOpenChange={setStatusOpen}
         onUpdated={refresh}
+      />
+      <RoomFormDialog
+        open={formOpen}
+        onOpenChange={(open) => {
+          setFormOpen(open);
+          if (!open) {
+            setEditingRoom(null);
+            setFormError(null);
+          }
+        }}
+        mode={editingRoom ? "edit" : "create"}
+        room={editingRoom}
+        roomTypes={roomTypes}
+        loadingRoomTypes={roomTypesLoading}
+        roomTypesError={roomTypesError}
+        submitting={formSubmitting}
+        error={formError}
+        onSubmit={handleFormSubmit}
       />
       <DeleteRoomDialog
         room={deleteTarget}

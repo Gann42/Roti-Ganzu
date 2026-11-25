@@ -5,10 +5,10 @@ import { DashboardShell } from "@/features/dashboard";
 export const metadata: Metadata = {
   title: {
     default: "Dashboard",
-    template: "%s · Dashboard Pohon Inn",
+    template: "%s · GANZU BAKERY POS",
   },
   description:
-    "Dashboard manajemen kamar dan tipe kamar Pohon Inn Hotel Management System.",
+    "Dashboard kasir, manajemen produk, stok, supplier, transaksi, laporan penjualan, dan pengguna GANZU BAKERY.",
 };
 
 export default function DashboardLayout({

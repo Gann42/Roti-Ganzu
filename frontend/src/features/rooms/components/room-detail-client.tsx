@@ -16,7 +16,6 @@ import {
   Trash2,
   Users,
   Wrench,
-  X,
 } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -48,7 +47,7 @@ import { getRoom, updateRoom } from "../api/rooms-api";
 import { reservationStatusLabels } from "../room-status";
 import { ChangeStatusDialog } from "./change-status-dialog";
 import { DeleteRoomDialog } from "./delete-room-dialog";
-import { RoomForm } from "./room-form";
+import { RoomFormDialog } from "./room-form-dialog";
 import { RoomStatusBadge } from "./room-status-badge";
 
 const reservationBadgeClass: Record<string, string> = {
@@ -76,11 +75,7 @@ export function RoomDetailClient() {
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
-  const [editing, setEditing] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      new URLSearchParams(window.location.search).get("edit") === "1",
-  );
+  const [editOpen, setEditOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [statusOpen, setStatusOpen] = useState(false);
@@ -98,7 +93,7 @@ export function RoomDetailClient() {
       try {
         const [roomData, typeResult] = await Promise.all([
           getRoom(roomId),
-          listRoomTypes(),
+          listRoomTypes({ pageSize: 100 }),
         ]);
 
         if (!active) return;
@@ -138,7 +133,7 @@ export function RoomDetailClient() {
         floor: input.floor,
         description: input.description,
       });
-      setEditing(false);
+      setEditOpen(false);
       refresh();
     } catch (updateError) {
       setFormError(
@@ -226,15 +221,11 @@ export function RoomDetailClient() {
                   size="sm"
                   onClick={() => {
                     setFormError(null);
-                    setEditing((current) => !current);
+                    setEditOpen(true);
                   }}
                 >
-                  {editing ? (
-                    <X aria-hidden="true" />
-                  ) : (
-                    <Pencil aria-hidden="true" />
-                  )}
-                  {editing ? "Tutup Form" : "Edit Kamar"}
+                  <Pencil aria-hidden="true" />
+                  Edit Kamar
                 </Button>
                 <Button
                   type="button"
@@ -271,19 +262,7 @@ export function RoomDetailClient() {
         </Alert>
       ) : null}
 
-      {editing && isAdmin ? (
-        <RoomForm
-          key={`${room.id}-${room.updatedAt}`}
-          mode="edit"
-          roomTypes={roomTypes}
-          initialRoom={room}
-          submitting={submitting}
-          error={formError}
-          onSubmit={handleUpdate}
-          onCancel={() => setEditing(false)}
-        />
-      ) : (
-        <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid gap-4 lg:grid-cols-3">
           <Card className="lg:col-span-2">
             <CardHeader>
               <CardTitle>Informasi Kamar</CardTitle>
@@ -545,8 +524,7 @@ export function RoomDetailClient() {
               )}
             </CardContent>
           </Card>
-        </div>
-      )}
+      </div>
 
       {loading ? (
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -555,6 +533,19 @@ export function RoomDetailClient() {
         </div>
       ) : null}
 
+      <RoomFormDialog
+        open={editOpen}
+        onOpenChange={(open) => {
+          setEditOpen(open);
+          if (!open) setFormError(null);
+        }}
+        mode="edit"
+        room={room}
+        roomTypes={roomTypes}
+        submitting={submitting}
+        error={formError}
+        onSubmit={handleUpdate}
+      />
       <ChangeStatusDialog
         room={room}
         open={statusOpen}

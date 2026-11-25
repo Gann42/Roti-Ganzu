@@ -2,11 +2,10 @@ import jwt from "jsonwebtoken";
 import type { SignOptions } from "jsonwebtoken";
 
 import { env } from "../../config/env.js";
-import type { UserRole } from "../../generated/prisma/client.js";
-import type { JwtAccessPayload } from "../../types/auth.js";
+import type { JwtAccessPayload, UserRole } from "../../types/auth.js";
 
-const JWT_ISSUER = "pohon-inn-api";
-const JWT_AUDIENCE = "pohon-inn-client";
+export const JWT_ISSUER = "ganzu-bakery-api";
+export const JWT_AUDIENCE = "ganzu-bakery-client";
 
 export function signAccessToken(user: { id: string; role: UserRole }) {
   return jwt.sign(
@@ -36,7 +35,7 @@ export function verifyAccessToken(token: string): JwtAccessPayload {
     typeof decoded === "string" ||
     !decoded.sub ||
     decoded.type !== "access" ||
-    (decoded.role !== "ADMIN" && decoded.role !== "RECEPTIONIST")
+    (decoded.role !== "ADMIN" && decoded.role !== "CASHIER")
   ) {
     throw new Error("Payload token tidak valid.");
   }

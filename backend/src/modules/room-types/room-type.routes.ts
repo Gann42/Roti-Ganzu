@@ -4,6 +4,7 @@ import { authenticateToken } from "../../middlewares/authenticate-token.js";
 import { authorizeRole } from "../../middlewares/authorize-role.js";
 import {
   createRoomTypeHandler,
+  deleteRoomTypeHandler,
   getRoomTypeHandler,
   listRoomTypesHandler,
   updateRoomTypeHandler,
@@ -34,3 +35,4 @@ roomTypeRouter.patch(
   authorizeRole("ADMIN"),
   updateRoomTypeStatusHandler,
 );
+roomTypeRouter.delete("/:id", authorizeRole("ADMIN"), deleteRoomTypeHandler);

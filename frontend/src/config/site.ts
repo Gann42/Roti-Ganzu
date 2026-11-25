@@ -3,16 +3,17 @@ const apiBaseUrl = (
 ).replace(/\/+$/, "");
 
 export const siteConfig = {
-  name: "Pohon Inn",
-  title: "Pohon Inn · Hotel Management System",
+  name: "GANZU BAKERY",
+  tagline: "Freshly Baked Everyday",
+  title: "GANZU BAKERY · Bakery Point of Sale",
   description:
-    "Fondasi monorepo Hotel Management System Pohon Inn: Next.js, Express, Prisma, dan PostgreSQL.",
+    "Sistem Point of Sale (POS) internal GANZU BAKERY untuk kasir, produk roti & pastry, stok, supplier, transaksi, dan laporan penjualan.",
   apiBaseUrl,
   apiHealthUrl: `${apiBaseUrl}/health`,
 } as const;
 
 export const mainNavigation = [
-  { label: "Fondasi", href: "#fondasi" },
+  { label: "Fitur POS", href: "#fitur" },
   { label: "Arsitektur", href: "#arsitektur" },
   { label: "Modul", href: "#modul" },
 ] as const;

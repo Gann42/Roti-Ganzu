@@ -2,13 +2,18 @@ import { apiFetch, apiFetchResult } from "@/lib/api-client";
 import type { RoomType, RoomTypeInput, RoomTypeWithCount } from "@/types/room";
 
 interface RoomTypeListMeta {
+  page?: number;
+  pageSize?: number;
   total: number;
+  totalPages?: number;
   active: number;
 }
 
 export async function listRoomTypes(params: {
   q?: string;
   isActive?: boolean;
+  page?: number;
+  pageSize?: number;
 } = {}) {
   const query = new URLSearchParams();
 
@@ -17,6 +22,12 @@ export async function listRoomTypes(params: {
   }
   if (params.isActive !== undefined) {
     query.set("isActive", String(params.isActive));
+  }
+  if (params.page !== undefined) {
+    query.set("page", String(params.page));
+  }
+  if (params.pageSize !== undefined) {
+    query.set("pageSize", String(params.pageSize));
   }
 
   const suffix = query.size > 0 ? `?${query.toString()}` : "";
@@ -52,6 +63,12 @@ export function updateRoomTypeStatus(id: string, isActive: boolean) {
   return apiFetch<RoomTypeWithCount>(`/room-types/${id}/status`, {
     method: "PATCH",
     body: JSON.stringify({ isActive }),
+  });
+}
+
+export function deleteRoomType(id: string) {
+  return apiFetch<{ id: string; name: string }>(`/room-types/${id}`, {
+    method: "DELETE",
   });
 }
 

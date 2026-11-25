@@ -10,7 +10,7 @@ import { useAuth } from "@/features/auth";
 
 const roleLabels = {
   ADMIN: "Admin",
-  RECEPTIONIST: "Resepsionis",
+  CASHIER: "Kasir",
 } as const;
 
 export function AuthNav() {

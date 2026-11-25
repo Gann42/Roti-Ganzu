@@ -189,6 +189,15 @@ async function cleanup() {
       .catch(() => {});
   }
 
+  const testEntityIds = [roomId, secondaryRoomId, roomTypeId].filter(
+    (id): id is string => Boolean(id),
+  );
+  if (testEntityIds.length > 0) {
+    await prisma.activityLog
+      .deleteMany({ where: { entityId: { in: testEntityIds } } })
+      .catch(() => {});
+  }
+
   if (roomId) {
     await prisma.room.deleteMany({ where: { id: roomId } }).catch(() => {});
   }
@@ -217,6 +226,22 @@ async function main() {
   assert.equal(receptionistLogin.status, 200, "Login Resepsionis gagal.");
   assert.ok(adminLogin.cookie, "Cookie Admin tidak tersedia.");
   assert.ok(receptionistLogin.cookie, "Cookie Resepsionis tidak tersedia.");
+
+  const unauthenticatedList = await request("/api/rooms");
+  record("GET /api/rooms tanpa token ditolak (401)", () => {
+    assert.equal(unauthenticatedList.status, 401);
+    assert.equal(unauthenticatedList.body.success, false);
+  });
+
+  const receptionistCreate = await request("/api/rooms", {
+    method: "POST",
+    cookie: receptionistLogin.cookie,
+    body: JSON.stringify({}),
+  });
+  record("Resepsionis tidak dapat menambahkan kamar (403)", () => {
+    assert.equal(receptionistCreate.status, 403);
+    assert.equal(receptionistCreate.body.success, false);
+  });
 
   // 1. Admin menambahkan tipe kamar.
   const createType = await request<RoomTypePayload>("/api/room-types", {
@@ -264,6 +289,51 @@ async function main() {
   if (!roomId) {
     throw new Error("Kamar uji tidak berhasil dibuat.");
   }
+
+  const createRoomLogCount = await prisma.activityLog.count({
+    where: { entity: "room", entityId: roomId, action: "CREATE_ROOM" },
+  });
+  record("Pembuatan kamar tercatat di activity_logs", () => {
+    assert.equal(createRoomLogCount, 1);
+  });
+
+  const invalidCreate = await request("/api/rooms", {
+    method: "POST",
+    cookie: adminLogin.cookie,
+    body: JSON.stringify({}),
+  });
+  record("POST kamar tanpa field wajib ditolak (422)", () => {
+    assert.equal(invalidCreate.status, 422);
+    assert.equal(invalidCreate.body.success, false);
+  });
+
+  const missingRoom = await request("/api/rooms/id-tidak-ada", {
+    cookie: adminLogin.cookie,
+  });
+  record("GET detail kamar yang tidak ada menghasilkan 404", () => {
+    assert.equal(missingRoom.status, 404);
+    assert.equal(missingRoom.body.success, false);
+  });
+
+  const receptionistUpdate = await request(`/api/rooms/${roomId}`, {
+    method: "PUT",
+    cookie: receptionistLogin.cookie,
+    body: JSON.stringify({}),
+  });
+  record("Resepsionis tidak dapat mengubah kamar (403)", () => {
+    assert.equal(receptionistUpdate.status, 403);
+    assert.equal(receptionistUpdate.body.success, false);
+  });
+
+  const receptionistStatus = await request(`/api/rooms/${roomId}/status`, {
+    method: "PATCH",
+    cookie: receptionistLogin.cookie,
+    body: JSON.stringify({ status: "AVAILABLE" }),
+  });
+  record("Resepsionis tidak dapat mengubah status kamar (403)", () => {
+    assert.equal(receptionistStatus.status, 403);
+    assert.equal(receptionistStatus.body.success, false);
+  });
 
   // 10. Data benar-benar tersimpan di PostgreSQL.
   const storedRoom = await prisma.room.findUnique({
@@ -321,6 +391,35 @@ async function main() {
     );
   });
 
+  const updateRoomLogCount = await prisma.activityLog.count({
+    where: { entity: "room", entityId: roomId, action: "UPDATE_ROOM" },
+  });
+  record("Perubahan kamar tercatat di activity_logs", () => {
+    assert.equal(updateRoomLogCount, 1);
+  });
+
+  const otherRoom = await prisma.room.findFirst({
+    where: { id: { not: roomId } },
+    select: { roomNumber: true },
+  });
+
+  if (otherRoom) {
+    const duplicateUpdate = await request(`/api/rooms/${roomId}`, {
+      method: "PUT",
+      cookie: adminLogin.cookie,
+      body: JSON.stringify(
+        roomPayload(otherRoom.roomNumber, roomTypeId, {
+          floor: 10,
+          description: "Deskripsi kamar setelah diedit.",
+        }),
+      ),
+    });
+    record("Nomor kamar duplikat saat PUT ditolak (409)", () => {
+      assert.equal(duplicateUpdate.status, 409);
+      assert.equal(duplicateUpdate.body.success, false);
+    });
+  }
+
   // 4. Admin mengubah status kamar.
   const setMaintenance = await request<RoomPayload>(
     `/api/rooms/${roomId}/status`,
@@ -341,6 +440,23 @@ async function main() {
   });
   record("Status kamar tersimpan di PostgreSQL", () => {
     assert.equal(storedMaintenance?.status, "MAINTENANCE");
+  });
+
+  const statusRoomLogCount = await prisma.activityLog.count({
+    where: { entity: "room", entityId: roomId, action: "UPDATE_ROOM_STATUS" },
+  });
+  record("Perubahan status kamar tercatat di activity_logs", () => {
+    assert.equal(statusRoomLogCount, 1);
+  });
+
+  const invalidStatus = await request(`/api/rooms/${roomId}/status`, {
+    method: "PATCH",
+    cookie: adminLogin.cookie,
+    body: JSON.stringify({ status: "STATUS_TIDAK_VALID" }),
+  });
+  record("Status kamar tidak valid ditolak (422)", () => {
+    assert.equal(invalidStatus.status, 422);
+    assert.equal(invalidStatus.body.success, false);
   });
 
   const blockedReservation = await request(
@@ -454,6 +570,13 @@ async function main() {
     assert.equal(storedRoomCount, 1);
   });
 
+  const failedDeleteLogCount = await prisma.activityLog.count({
+    where: { entity: "room", entityId: roomId, action: "DELETE_ROOM" },
+  });
+  record("Penghapusan yang gagal tidak menulis activity_logs", () => {
+    assert.equal(failedDeleteLogCount, 0);
+  });
+
   // Kamar tanpa riwayat tetap bisa dihapus permanen.
   const createSecondaryRoom = await request<RoomPayload>("/api/rooms", {
     method: "POST",
@@ -461,6 +584,7 @@ async function main() {
     body: JSON.stringify(roomPayload(secondaryRoomNumber, roomTypeId)),
   });
   secondaryRoomId = createSecondaryRoom.body.data?.id;
+  assert.ok(secondaryRoomId, "Kamar sekunder gagal dibuat.");
 
   const deleteSecondaryRoom = await request(`/api/rooms/${secondaryRoomId}`, {
     method: "DELETE",
@@ -469,6 +593,17 @@ async function main() {
   record("Admin dapat menghapus kamar tanpa riwayat reservasi", () => {
     assert.equal(createSecondaryRoom.status, 201);
     assert.equal(deleteSecondaryRoom.status, 200);
+  });
+
+  const deleteRoomLogCount = await prisma.activityLog.count({
+    where: {
+      entity: "room",
+      entityId: secondaryRoomId,
+      action: "DELETE_ROOM",
+    },
+  });
+  record("Penghapusan kamar tercatat di activity_logs", () => {
+    assert.equal(deleteRoomLogCount, 1);
   });
 
   // Filter, pencarian, dan pagination.
@@ -491,6 +626,18 @@ async function main() {
     );
   });
 
+  const caseInsensitiveSearch = await request<RoomPayload[]>(
+    `/api/rooms?q=${encodeURIComponent(roomNumber.toLowerCase())}&page=1&pageSize=5`,
+    { cookie: receptionistLogin.cookie },
+  );
+  record("Pencarian nomor kamar tidak membedakan kapitalisasi", () => {
+    assert.equal(caseInsensitiveSearch.status, 200);
+    assert.ok(
+      caseInsensitiveSearch.body.data?.some((room) => room.id === roomId),
+      "Kamar uji harus ditemukan dengan kata kunci huruf kecil.",
+    );
+  });
+
   const roomTypeFilter = await request<RoomTypePayload[]>(
     `/api/room-types?q=${encodeURIComponent(roomTypeName)}`,
     { cookie: receptionistLogin.cookie },
@@ -505,9 +652,11 @@ async function main() {
     `/api/v1/rooms?page=1&pageSize=3`,
     { cookie: receptionistLogin.cookie },
   );
-  record("Endpoint /api/v1/rooms tersedia", () => {
+  record("Endpoint /api/v1/rooms tersedia dengan pagination", () => {
     assert.equal(v1Rooms.status, 200);
     assert.ok(Array.isArray(v1Rooms.body.data));
+    assert.equal(v1Rooms.body.meta?.page, 1);
+    assert.equal(v1Rooms.body.meta?.pageSize, 3);
   });
 
   // Deaktivasi tipe kamar dan larangan memakai tipe nonaktif untuk kamar baru.

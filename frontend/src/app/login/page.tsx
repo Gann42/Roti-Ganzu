@@ -6,7 +6,7 @@ import { LoginForm } from "@/features/auth/components/login-form";
 
 export const metadata: Metadata = {
   title: "Masuk",
-  description: "Masuk ke sistem manajemen hotel Pohon Inn.",
+  description: "Masuk ke sistem Point of Sale GANZU BAKERY (Admin & Kasir).",
 };
 
 export default function LoginPage() {

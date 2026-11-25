@@ -1,4 +1,13 @@
-import type { UserRole } from "../generated/prisma/client.js";
+/**
+ * Role pengguna GANZU BAKERY POS.
+ * ADMIN memiliki akses penuh; CASHIER memiliki akses operasional kasir.
+ */
+export type UserRole = "ADMIN" | "CASHIER";
+
+/**
+ * Alias kompatibilitas untuk route Hotel lama sebelum tahap pembersihan (Tahap 7).
+ */
+export type AllowedRole = UserRole | "RECEPTIONIST";
 
 /**
  * Data pengguna yang aman dikirim ke client.

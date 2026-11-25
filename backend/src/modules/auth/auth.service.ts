@@ -1,7 +1,7 @@
 import { compare } from "bcryptjs";
 
-import { prisma } from "../../lib/prisma.js";
-import type { AuthUser } from "../../types/auth.js";
+import { requireBakeryPrisma } from "../../lib/bakery-prisma.js";
+import type { AuthUser, UserRole } from "../../types/auth.js";
 import { ApiError } from "../../utils/api-error.js";
 import type { LoginInput } from "./auth.schema.js";
 
@@ -20,11 +20,33 @@ const safeUserSelect = {
   updatedAt: true,
 } as const;
 
+function normalizeRole(role: string): UserRole {
+  return role === "ADMIN" ? "ADMIN" : "CASHIER";
+}
+
+function toAuthUser(raw: {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}): AuthUser {
+  return {
+    id: raw.id,
+    name: raw.name,
+    email: raw.email,
+    role: normalizeRole(raw.role),
+    isActive: raw.isActive,
+    createdAt: raw.createdAt,
+    updatedAt: raw.updatedAt,
+  };
+}
+
 export async function login(input: LoginInput): Promise<AuthUser> {
-  // `findFirst` dengan mode insensitive membuat login tetap berfungsi bila
-  // data lama tersimpan dengan huruf besar/kecil berbeda. Input sendiri sudah
-  // dinormalisasi menjadi lowercase oleh schema login.
-  const user = await prisma.user.findFirst({
+  const db = requireBakeryPrisma("autentikasi pengguna");
+  const user = await db.user.findFirst({
     where: {
       email: {
         equals: input.email,
@@ -51,12 +73,46 @@ export async function login(input: LoginInput): Promise<AuthUser> {
 
   if (!user.isActive) {
     throw ApiError.forbidden(
-      "Akun Anda tidak aktif. Hubungi administrator untuk mengaktifkannya kembali.",
+      "Akun Anda tidak aktif. Hubungi administrator GANZU BAKERY untuk mengaktifkannya kembali.",
     );
   }
 
-  const { password: _password, ...safeUser } = user;
-  return safeUser;
+  const authUser = toAuthUser(user);
+
+  // Catat aktivitas LOGIN hanya setelah autentikasi berhasil (tanpa menyimpan password/token).
+  await db.activityLog
+    .create({
+      data: {
+        userId: authUser.id,
+        action: "LOGIN",
+        entity: "auth",
+        entityId: authUser.id,
+        description: `${authUser.name} (${authUser.role}) berhasil login ke GANZU BAKERY`,
+      },
+    })
+    .catch(() => undefined);
+
+  return authUser;
+}
+
+export async function recordLogoutActivity(user: {
+  id: string;
+  name: string;
+  role: UserRole;
+}): Promise<void> {
+  const db = requireBakeryPrisma("pencatatan aktivitas logout");
+
+  await db.activityLog
+    .create({
+      data: {
+        userId: user.id,
+        action: "LOGOUT",
+        entity: "auth",
+        entityId: user.id,
+        description: `${user.name} (${user.role}) keluar (logout) dari GANZU BAKERY`,
+      },
+    })
+    .catch(() => undefined);
 }
 
 /**
@@ -65,8 +121,11 @@ export async function login(input: LoginInput): Promise<AuthUser> {
  * langsung berlaku tanpa menunggu token kedaluwarsa.
  */
 export async function findActiveUserById(id: string): Promise<AuthUser | null> {
-  return prisma.user.findFirst({
+  const db = requireBakeryPrisma("verifikasi sesi pengguna");
+  const user = await db.user.findFirst({
     where: { id, isActive: true },
     select: safeUserSelect,
   });
+
+  return user ? toAuthUser(user) : null;
 }

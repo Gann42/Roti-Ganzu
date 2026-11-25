@@ -5,13 +5,14 @@ import { mainNavigation, siteConfig } from "@/config/site";
 
 export function SiteFooter() {
   return (
-    <footer className="border-t bg-muted/30">
+    <footer className="border-t bg-secondary/40">
       <div className="mx-auto flex max-w-6xl flex-col gap-8 px-6 py-10 md:flex-row md:items-start md:justify-between">
         <div className="space-y-3">
           <Brand />
           <p className="max-w-md text-sm leading-6 text-muted-foreground">
-            Fondasi sistem internal untuk operasional hotel. Dibangun bertahap,
-            dengan batas frontend, backend, dan data yang jelas.
+            Sistem Point of Sale internal satu toko untuk operasional kasir,
+            katalog roti & pastry, stok, supplier, dan laporan penjualan GANZU
+            BAKERY.
           </p>
         </div>
 
@@ -42,8 +43,10 @@ export function SiteFooter() {
 
       <div className="border-t border-border/70">
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-6 py-5 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
-          <p>© {new Date().getFullYear()} Pohon Inn. Seluruh data adalah contoh.</p>
-          <p>Fondasi v0.1.0 · Next.js · Express · Prisma · PostgreSQL</p>
+          <p>
+            © {new Date().getFullYear()} GANZU BAKERY · Freshly Baked Everyday.
+          </p>
+          <p>Bakery POS · Next.js · Express · Prisma · PostgreSQL</p>
         </div>
       </div>
     </footer>

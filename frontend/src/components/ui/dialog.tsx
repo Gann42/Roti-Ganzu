@@ -39,8 +39,15 @@ export function Dialog({
 }: DialogProps) {
   const mounted = useHasMounted();
   const panelRef = useRef<HTMLDivElement>(null);
+  const onOpenChangeRef = useRef(onOpenChange);
   const titleId = useId();
 
+  useEffect(() => {
+    onOpenChangeRef.current = onOpenChange;
+  }, [onOpenChange]);
+
+  // Kunci scroll body dan tangani tombol Escape hanya saat status `open` berubah,
+  // bukan setiap kali callback inline `onOpenChange` dibuat ulang saat mengetik.
   useEffect(() => {
     if (!open) {
       return;
@@ -48,7 +55,7 @@ export function Dialog({
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        onOpenChange(false);
+        onOpenChangeRef.current(false);
       }
     };
 
@@ -56,19 +63,47 @@ export function Dialog({
     document.body.style.overflow = "hidden";
     document.addEventListener("keydown", handleKeyDown);
 
-    const timer = window.setTimeout(() => {
-      const focusable = panelRef.current?.querySelector<HTMLElement>(
-        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      );
-      focusable?.focus();
-    }, 0);
-
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
       document.body.style.overflow = previousOverflow;
-      window.clearTimeout(timer);
     };
-  }, [open, onOpenChange]);
+  }, [open]);
+
+  // Atur fokus awal hanya sekali saat dialog terbuka agar tidak pernah mencuri
+  // fokus keyboard dari input yang sedang diketik pengguna.
+  useEffect(() => {
+    if (!mounted || !open) {
+      return;
+    }
+
+    const previousActive =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+
+    const timer = window.setTimeout(() => {
+      const panel = panelRef.current;
+      if (!panel || panel.contains(document.activeElement)) {
+        return;
+      }
+
+      const firstFormField = panel.querySelector<HTMLElement>(
+        'input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled])',
+      );
+      if (firstFormField) {
+        firstFormField.focus();
+      } else {
+        panel.focus();
+      }
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timer);
+      if (previousActive && previousActive.isConnected) {
+        previousActive.focus();
+      }
+    };
+  }, [mounted, open]);
 
   if (!mounted || !open) {
     return null;
@@ -86,11 +121,12 @@ export function Dialog({
       />
       <div
         ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         className={cn(
-          "relative z-10 max-h-[92vh] w-full overflow-y-auto rounded-t-2xl border bg-background p-6 shadow-2xl sm:rounded-2xl",
+          "relative z-10 max-h-[92vh] w-full overflow-y-auto rounded-t-2xl border bg-background p-6 shadow-2xl outline-none sm:rounded-2xl",
           panelSizes[size],
         )}
       >

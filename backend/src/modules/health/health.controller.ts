@@ -5,7 +5,7 @@ import { getApiStatus, getDatabaseStatus } from "./health.service.js";
 
 export function healthCheck(_req: Request, res: Response) {
   return sendSuccess(res, {
-    message: "API Pohon Inn berjalan",
+    message: "API GANZU BAKERY POS berjalan",
     data: getApiStatus(),
   });
 }

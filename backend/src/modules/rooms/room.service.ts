@@ -1,5 +1,6 @@
 import type { RoomStatus } from "../../generated/prisma/client.js";
 import { Prisma } from "../../generated/prisma/client.js";
+import { recordActivity } from "../../lib/activity-log.js";
 import { prisma } from "../../lib/prisma.js";
 import { ApiError } from "../../utils/api-error.js";
 import type {
@@ -49,10 +50,11 @@ function isUniqueRoomNumberError(error: unknown) {
 }
 
 async function getAssignableRoomType(
+  tx: Prisma.TransactionClient,
   roomTypeId: string,
   currentRoomTypeId?: string,
 ) {
-  const roomType = await prisma.roomType.findUnique({
+  const roomType = await tx.roomType.findUnique({
     where: { id: roomTypeId },
     select: { id: true, isActive: true, name: true },
   });
@@ -147,55 +149,110 @@ export async function getRoom(id: string) {
   return room;
 }
 
-export async function createRoom(input: CreateRoomInput) {
-  await getAssignableRoomType(input.roomTypeId);
-
+export async function createRoom(input: CreateRoomInput, actorId: string) {
   try {
-    return await prisma.room.create({
-      data: {
-        roomNumber: input.roomNumber,
-        roomTypeId: input.roomTypeId,
-        floor: input.floor,
-        status: input.status,
-        description: input.description ?? null,
-      },
-      include: roomInclude,
+    return await prisma.$transaction(async (tx) => {
+      await getAssignableRoomType(tx, input.roomTypeId);
+
+      const room = await tx.room.create({
+        data: {
+          roomNumber: input.roomNumber,
+          roomTypeId: input.roomTypeId,
+          floor: input.floor,
+          status: input.status,
+          description: input.description ?? null,
+        },
+        include: roomInclude,
+      });
+
+      await recordActivity(tx, {
+        userId: actorId,
+        action: "CREATE_ROOM",
+        description: `Kamar ${room.roomNumber} berhasil ditambahkan.`,
+        entity: "room",
+        entityId: room.id,
+      });
+
+      return room;
     });
   } catch (error) {
     if (isUniqueRoomNumberError(error)) {
       throw ApiError.conflict(roomNumberConflictMessage);
     }
+
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2003"
+    ) {
+      throw ApiError.badRequest(
+        "Tipe kamar tidak ditemukan. Pilih tipe kamar yang tersedia.",
+      );
+    }
+
     throw error;
   }
 }
 
-export async function updateRoom(id: string, input: UpdateRoomInput) {
-  const currentRoom = await prisma.room.findUnique({
-    where: { id },
-    select: { id: true, roomTypeId: true },
-  });
-
-  if (!currentRoom) {
-    throw ApiError.notFound("Kamar tidak ditemukan.");
-  }
-
-  await getAssignableRoomType(input.roomTypeId, currentRoom.roomTypeId);
-
+export async function updateRoom(
+  id: string,
+  input: UpdateRoomInput,
+  actorId: string,
+) {
   try {
-    return await prisma.room.update({
-      where: { id },
-      data: {
-        roomNumber: input.roomNumber,
-        roomTypeId: input.roomTypeId,
-        floor: input.floor,
-        description: input.description ?? null,
-      },
-      include: roomInclude,
+    return await prisma.$transaction(async (tx) => {
+      const currentRoom = await tx.room.findUnique({
+        where: { id },
+        select: { id: true, roomTypeId: true },
+      });
+
+      if (!currentRoom) {
+        throw ApiError.notFound("Kamar tidak ditemukan.");
+      }
+
+      await getAssignableRoomType(
+        tx,
+        input.roomTypeId,
+        currentRoom.roomTypeId,
+      );
+
+      const room = await tx.room.update({
+        where: { id },
+        data: {
+          roomNumber: input.roomNumber,
+          roomTypeId: input.roomTypeId,
+          floor: input.floor,
+          description: input.description ?? null,
+        },
+        include: roomInclude,
+      });
+
+      await recordActivity(tx, {
+        userId: actorId,
+        action: "UPDATE_ROOM",
+        description: `Kamar ${room.roomNumber} berhasil diperbarui.`,
+        entity: "room",
+        entityId: room.id,
+      });
+
+      return room;
     });
   } catch (error) {
     if (isUniqueRoomNumberError(error)) {
       throw ApiError.conflict(roomNumberConflictMessage);
     }
+
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      if (error.code === "P2003") {
+        throw ApiError.badRequest(
+          "Tipe kamar tidak ditemukan. Pilih tipe kamar yang tersedia.",
+        );
+      }
+
+      if (error.code === "P2025") {
+        throw ApiError.notFound("Kamar tidak ditemukan.");
+      }
+    }
+
     throw error;
   }
 }
@@ -208,69 +265,110 @@ export async function updateRoom(id: string, input: UpdateRoomInput) {
  * OCCUPIED. Proses check-in/check-out di masa depan harus mengikuti aturan ini:
  * check-in -> OCCUPIED, check-out -> CLEANING, siap dijual -> AVAILABLE.
  */
-export async function updateRoomStatus(id: string, status: RoomStatus) {
-  const room = await prisma.room.findUnique({
-    where: { id },
-    select: { id: true, roomNumber: true },
-  });
-
-  if (!room) {
-    throw ApiError.notFound("Kamar tidak ditemukan.");
-  }
-
-  const activeStay = await prisma.reservation.findFirst({
-    where: { roomId: id, status: "CHECKED_IN" },
-    select: { reservationCode: true },
-  });
-
-  if (activeStay && status !== "OCCUPIED") {
-    throw ApiError.conflict(
-      `Kamar ${room.roomNumber} sedang ditempati oleh reservasi ${activeStay.reservationCode}. Lakukan check-out sebelum mengubah status fisik kamar.`,
-    );
-  }
-
-  return prisma.room.update({
-    where: { id },
-    data: { status },
-    include: roomInclude,
-  });
-}
-
-export async function deleteRoom(id: string) {
-  const room = await prisma.room.findUnique({
-    where: { id },
-    select: {
-      id: true,
-      roomNumber: true,
-      _count: { select: { reservations: true } },
-    },
-  });
-
-  if (!room) {
-    throw ApiError.notFound("Kamar tidak ditemukan.");
-  }
-
-  if (room._count.reservations > 0) {
-    throw ApiError.conflict(
-      `Kamar ${room.roomNumber} tidak dapat dihapus permanen karena memiliki ${room._count.reservations} riwayat reservasi. Gunakan status MAINTENANCE untuk menonaktifkannya.`,
-    );
-  }
-
+export async function updateRoomStatus(
+  id: string,
+  status: RoomStatus,
+  actorId: string,
+) {
   try {
-    await prisma.room.delete({ where: { id } });
+    return await prisma.$transaction(async (tx) => {
+      const room = await tx.room.findUnique({
+        where: { id },
+        select: { id: true, roomNumber: true, status: true },
+      });
+
+      if (!room) {
+        throw ApiError.notFound("Kamar tidak ditemukan.");
+      }
+
+      const activeStay = await tx.reservation.findFirst({
+        where: { roomId: id, status: "CHECKED_IN" },
+        select: { reservationCode: true },
+      });
+
+      if (activeStay && status !== "OCCUPIED") {
+        throw ApiError.conflict(
+          `Kamar ${room.roomNumber} sedang ditempati oleh reservasi ${activeStay.reservationCode}. Lakukan check-out sebelum mengubah status fisik kamar.`,
+        );
+      }
+
+      const updatedRoom = await tx.room.update({
+        where: { id },
+        data: { status },
+        include: roomInclude,
+      });
+
+      await recordActivity(tx, {
+        userId: actorId,
+        action: "UPDATE_ROOM_STATUS",
+        description: `Status kamar ${room.roomNumber} diubah dari ${room.status} menjadi ${status}.`,
+        entity: "room",
+        entityId: room.id,
+      });
+
+      return updatedRoom;
+    });
   } catch (error) {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
-      (error.code === "P2003" || error.code === "P2025")
+      error.code === "P2025"
     ) {
-      throw ApiError.conflict(
-        "Kamar tidak dapat dihapus karena masih memiliki relasi data lain.",
-      );
+      throw ApiError.notFound("Kamar tidak ditemukan.");
     }
+
     throw error;
   }
+}
 
-  return { id: room.id, roomNumber: room.roomNumber };
+export async function deleteRoom(id: string, actorId: string) {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const room = await tx.room.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          roomNumber: true,
+          _count: { select: { reservations: true } },
+        },
+      });
+
+      if (!room) {
+        throw ApiError.notFound("Kamar tidak ditemukan.");
+      }
+
+      if (room._count.reservations > 0) {
+        throw ApiError.conflict(
+          `Kamar ${room.roomNumber} tidak dapat dihapus permanen karena memiliki ${room._count.reservations} riwayat reservasi. Gunakan status MAINTENANCE untuk menonaktifkannya.`,
+        );
+      }
+
+      await tx.room.delete({ where: { id } });
+
+      await recordActivity(tx, {
+        userId: actorId,
+        action: "DELETE_ROOM",
+        description: `Kamar ${room.roomNumber} dihapus permanen.`,
+        entity: "room",
+        entityId: room.id,
+      });
+
+      return { id: room.id, roomNumber: room.roomNumber };
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      if (error.code === "P2003") {
+        throw ApiError.conflict(
+          "Kamar tidak dapat dihapus karena masih memiliki relasi data lain.",
+        );
+      }
+
+      if (error.code === "P2025") {
+        throw ApiError.notFound("Kamar tidak ditemukan.");
+      }
+    }
+
+    throw error;
+  }
 }
 
 export function statusDescription(status: RoomStatus) {

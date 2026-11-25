@@ -136,8 +136,10 @@ cd backend
 npx prisma migrate dev --name nama_perubahan
 ```
 
-Migration awal bernama
-`20261111000000_init_pohon_inn_database`. Statusnya dapat diperiksa dengan:
+Migration awal bernama `20261111000000_init_pohon_inn_database`, diikuti
+`20261113080000_harden_room_type_constraints` untuk aturan nama tipe kamar unik
+tanpa membedakan kapitalisasi dan harga positif. Statusnya dapat diperiksa
+dengan:
 
 ```bash
 cd backend
@@ -172,6 +174,11 @@ npm run dev
 | Frontend | http://localhost:3000 |
 | Frontend (alternatif) | http://127.0.0.1:3000 |
 | Halaman login | http://localhost:3000/login |
+| Dashboard | http://localhost:3000/dashboard |
+| Manajemen kamar | http://localhost:3000/dashboard/rooms |
+| Tambah kamar | http://localhost:3000/dashboard/rooms/create |
+| Detail kamar | `http://localhost:3000/dashboard/rooms/<id>` |
+| Manajemen tipe kamar | http://localhost:3000/dashboard/room-types |
 | API root | http://localhost:4000 |
 | Login API | `POST http://localhost:4000/api/auth/login` |
 | Profil API | `GET http://localhost:4000/api/auth/me` |
@@ -202,6 +209,15 @@ npm run dev:backend
 | `npm run db:studio` | Buka Prisma Studio. |
 | `npm run auth:check` | Periksa kecocokan hash password akun seed dengan environment. |
 | `npm run test:auth` | Smoke test login, token, profil, dan RBAC. |
+| `npm run test:rooms` | Smoke test kamar, tipe kamar, validasi, dan RBAC. |
+| `npm run test:room-types` | Smoke test CRUD tipe kamar, validasi, pencarian, pagination, dan RBAC. |
+| `npm run test:guests` | Smoke test manajemen tamu dan RBAC. |
+| `npm run test:reservations` | Smoke test reservasi, ketersediaan, dan anti-double booking. |
+| `npm run test:payments` | Smoke test pembayaran, trigger saldo, void, dan RBAC. |
+| `npm run test:invoices` | Smoke test invoice dan sinkronisasi tagihan. |
+| `npm run test:check-in-out` | Smoke test antrean check-in, check-out, biaya tambahan, dan log. |
+| `npm run test:dashboard` | Smoke test dashboard agregasi, tren harian, dan audit log. |
+| `npm run test:reports` | Smoke test laporan operasional, finansial, okupansi, dan ekspor CSV. |
 
 ## 8. Pemeriksaan autentikasi
 
@@ -253,6 +269,78 @@ Skenario yang diuji:
 9. Profil pengguna berhasil diambil.
 10. Cookie sesi HttpOnly, logout membersihkan cookie, dan endpoint reservasi
     memerlukan login.
+
+### 8.3 Smoke test manajemen kamar
+
+Dengan backend berjalan:
+
+```bash
+npm run test:rooms
+```
+
+Jika backend memakai port lain, set `ROOM_TEST_BASE_URL` (atau
+`AUTH_TEST_BASE_URL`):
+
+```powershell
+$env:ROOM_TEST_BASE_URL="http://localhost:4103"
+npm run test:rooms
+```
+
+Script membuat kamar dan tipe kamar sementara dengan awalan unik, lalu
+membersihkannya kembali. Skenario yang diuji:
+
+1. Admin membuat tipe kamar dan kamar baru.
+2. Data tersimpan di PostgreSQL dan dapat dibaca Resepsionis.
+3. Nomor kamar duplikat ditolak `409` dan harga negatif ditolak `422`.
+4. Admin mengedit kamar dan mengubah status fisiknya.
+5. Reservasi ditolak untuk kamar `MAINTENANCE`.
+6. Resepsionis ditolak saat mengubah harga tipe kamar dan menghapus kamar
+   (`403`).
+7. Kamar dengan riwayat reservasi tidak dapat dihapus permanen (`409`).
+8. Search, filter, pagination, dan endpoint `/api/v1/rooms` berjalan.
+9. Tipe kamar dapat dinonaktifkan dan tidak dapat dipakai kamar baru.
+
+### 8.4 Smoke test tipe kamar
+
+Dengan backend berjalan:
+
+```bash
+npm run test:room-types
+```
+
+Jika backend memakai port lain, set `ROOM_TYPE_TEST_BASE_URL` (atau
+`ROOM_TEST_BASE_URL`/`AUTH_TEST_BASE_URL`):
+
+```powershell
+$env:ROOM_TYPE_TEST_BASE_URL="http://localhost:4103"
+npm run test:room-types
+```
+
+Script membuat tipe kamar sementara, menguji CRUD dan RBAC, lalu membersihkan
+datanya. Skenario utama:
+
+1. Resepsionis dapat membaca daftar dan detail tipe kamar.
+2. Pagination, pencarian, dan filter `isActive` berjalan.
+3. Admin dapat menambah dan mengubah tipe kamar; nama duplikat ditolak `409`.
+4. Harga nol atau negatif ditolak `422`.
+5. Resepsionis ditolak saat menambah, mengubah, menghapus, atau mengubah status
+   (`403`).
+6. Tipe kamar yang dipakai kamar tidak dapat dihapus (`409`).
+7. Tipe kamar tanpa kamar dapat dihapus oleh Admin (`200`).
+8. Tipe kamar yang sudah dihapus menghasilkan `404`.
+
+### 8.5 Halaman manajemen kamar
+
+| Halaman | Fungsi | Resepsionis |
+| --- | --- | --- |
+| `/dashboard/rooms` | Statistik, pencarian, filter, tabel/card kamar. | Baca-saja. |
+| `/dashboard/rooms/create` | Form tambah kamar. | Diblokir dengan pesan khusus Admin. |
+| `/dashboard/rooms/[id]` | Detail, edit, ubah status, hapus. | Baca-saja. |
+| `/dashboard/room-types` | Daftar, tambah/edit, aktif/nonaktif tipe kamar. | Baca-saja. |
+
+Status kamar ditampilkan sebagai badge: Tersedia, Terisi, Pembersihan, dan
+Perawatan. Aksi tulis hanya muncul untuk `ADMIN`; pembatasan tetap ditegakkan
+oleh API meskipun UI dilewati.
 
 ## 9. Troubleshooting
 
@@ -330,6 +418,25 @@ Lalu terapkan dari root:
 ```bash
 npm run db:deploy
 ```
+
+**Kamar tidak bisa dihapus (`409`)**
+
+Kamar yang sudah memiliki riwayat reservasi sengaja tidak boleh dihapus
+permanen. Ubah statusnya menjadi `MAINTENANCE` melalui halaman detail kamar
+atau `PATCH /api/v1/rooms/:id/status`. Tipe kamar yang masih dipakai kamar juga
+tidak dapat dihapus; nonaktifkan melalui
+`PATCH /api/v1/room-types/:id/status` dengan body `{ "isActive": false }`.
+
+**Tipe kamar nonaktif tidak muncul di form kamar**
+
+Ini perilaku yang benar. Aktifkan kembali tipe kamar dari halaman
+`/dashboard/room-types` sebelum memakainya untuk kamar baru.
+
+**Kamar `AVAILABLE` tetap ditolak saat membuat reservasi**
+
+Periksa tanggal reservasi. Status fisik `AVAILABLE` tidak menjamin kamar bebas
+pada rentang tanggal tertentu; reservasi lain yang bertabrakan tetap menghasilkan
+`409`. Detail aturan ada di [API-CONVENTIONS.md](API-CONVENTIONS.md).
 
 **Ingin memulai database dari nol**
 

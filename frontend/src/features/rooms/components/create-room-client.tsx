@@ -32,7 +32,7 @@ export function CreateRoomClient() {
 
     let active = true;
 
-    listRoomTypes({ isActive: true })
+    listRoomTypes({ isActive: true, pageSize: 100 })
       .then((result) => {
         if (active) setRoomTypes(result.roomTypes);
       })
