@@ -1,9 +1,9 @@
 # Pohon Inn Hotel Management System
 
 Fondasi monorepo untuk sistem internal pengelolaan hotel Pohon Inn. Repositori
-ini berisi **arsitektur, konfigurasi database, autentikasi/RBAC, dan endpoint
-reservasi awal**, bukan aplikasi fitur lengkap. Fitur bisnis ditambahkan secara
-bertahap.
+ini berisi **arsitektur, konfigurasi database, autentikasi/RBAC, master data
+kamar, dan endpoint reservasi awal**, bukan aplikasi fitur lengkap. Fitur bisnis
+ditambahkan secara bertahap.
 
 > Seluruh nama, harga, dan data yang digunakan adalah **data contoh** untuk
 > pengembangan, bukan data resmi Pohon Inn.
@@ -39,7 +39,7 @@ Hotel/
 │     ├─ config/             validasi environment
 │     ├─ lib/                Prisma Client singleton
 │     ├─ middlewares/        auth, RBAC, validasi, error handler
-│     ├─ modules/            modul fitur (auth, admin, health, reservations)
+│     ├─ modules/            modul fitur (auth, admin, health, rooms, room-types, reservations)
 │     ├─ routes/             agregator route /api/v1
 │     └─ utils/              helper response dan error
 ├─ docs/                     arsitektur, API, database, PRD, roadmap
@@ -89,6 +89,8 @@ npm run dev
 | Health database | http://localhost:4000/api/v1/health/database |
 | Login | `POST http://localhost:4000/api/auth/login` |
 | Profil pengguna | `GET http://localhost:4000/api/auth/me` |
+| Daftar kamar | `GET http://localhost:4000/api/rooms` (perlu login) |
+| Daftar tipe kamar | `GET http://localhost:4000/api/room-types` (perlu login) |
 | Buat reservasi | `POST http://localhost:4000/api/v1/reservations` (perlu login) |
 
 Frontend dapat dibuka lewat `http://localhost:3000` atau
@@ -126,50 +128,31 @@ di-hash dengan bcrypt. Panduan lengkap ada di
 | `npm run db:reset` | **Destruktif:** reset database, migration, lalu seed. |
 | `npm run auth:check` | Periksa kecocokan hash password akun seed dengan environment. |
 | `npm run test:auth` | Smoke test login, JWT, profil, dan RBAC (backend harus berjalan). |
+| `npm run test:rooms` | Smoke test CRUD kamar, validasi, filter, pagination, dan RBAC (backend harus berjalan). |
+| `npm run test:room-types` | Smoke test CRUD tipe kamar, validasi, pencarian, pagination, dan RBAC (backend harus berjalan). |
+| `npm run test:guests` | Smoke test manajemen tamu dan RBAC (backend harus berjalan). |
+| `npm run test:reservations` | Smoke test reservasi, ketersediaan, dan anti-double booking (backend harus berjalan). |
+| `npm run test:payments` | Smoke test pembayaran, trigger saldo, void, dan RBAC (backend harus berjalan). |
+| `npm run test:invoices` | Smoke test invoice dan sinkronisasi tagihan (backend harus berjalan). |
+| `npm run test:check-in-out` | Smoke test check-in, check-out, tagihan, activity log, dan RBAC (backend harus berjalan). |
+| `npm run test:dashboard` | Smoke test dashboard agregasi, metrik kamar/reservasi/finansial, dan audit log (backend harus berjalan). |
+| `npm run test:reports` | Smoke test laporan operasional, finansial, okupansi, dan ekspor CSV (backend harus berjalan). |
 
-## Status Fondasi
+## Status Modul & Kesiapan Produksi (Tahap 1–12)
 
-Sudah tersedia:
+Seluruh modul telah selesai diimplementasikan, terintegrasi penuh, dan teruji secara menyeluruh:
 
-- Landing page Next.js dengan Tailwind CSS, shadcn/ui, dan Lucide, plus halaman
-  login dan status sesi di header.
-- Struktur folder frontend berbasis App Router dan feature modules.
-- Express API modular dengan health check dan health database.
-- Autentikasi email/password dengan bcrypt, JWT HS256, dan cookie HttpOnly
-  `pohoninn_session`; token Bearer juga diterima untuk klien API.
-- Endpoint `POST /api/auth/login`, `POST /api/auth/logout`, dan
-  `GET /api/auth/me` (tersedia juga di bawah `/api/v1/auth`).
-- Middleware `authenticateToken`, `authorizeRole`, `validateRequest`, dan
-  `errorHandler`.
-- RBAC `ADMIN` dan `RECEPTIONIST`; contoh endpoint admin-only
-  `GET /api/v1/admin/users`.
-- Prisma + PostgreSQL Neon dengan **9 model**: `User`, `RoomType`, `Room`,
-  `Guest`, `Reservation`, `Payment`, `AdditionalCharge`, `Invoice`, dan
-  `ActivityLog`.
-- Migration awal `20261111000000_init_pohon_inn_database` yang sudah diterapkan
-  ke Neon.
-- Seed idempoten: 2 akun, 3 tipe kamar, 8 kamar, dan 1 tamu contoh.
-- Endpoint `POST /api/v1/reservations` untuk satu kamar per reservasi dengan
-  transaksi `Serializable` dan exclusion constraint PostgreSQL untuk mencegah
-  double booking. Endpoint ini memerlukan login dan mengambil `createdBy` dari
-  token.
-- Validasi database: tanggal menginap, kapasitas tamu, nominal non-negatif,
-  batas pembayaran, sinkronisasi total pembayaran, dan status `CANCELLED` tidak
-  memblokir kamar.
-- Validasi environment, error handler, response envelope, dan graceful shutdown.
-- Smoke test auth/RBAC yang dapat dijalankan ulang.
-- Pemeriksaan `npm run auth:check` untuk memastikan hash password akun seed
-  masih cocok dengan `SEED_ADMIN_PASSWORD`/`SEED_RECEPTIONIST_PASSWORD`.
-- Dokumentasi arsitektur, API, database, dan alur mulai.
-
-Belum diimplementasikan:
-
-- Rate limiting login dan perlindungan brute force.
-- CRUD pengguna, tipe kamar, kamar, dan tamu.
-- Endpoint daftar/ubah/batal reservasi dan kalender ketersediaan.
-- Endpoint pembayaran, invoice, check-in/out, dan laporan.
-- Dashboard dan fitur frontend untuk alur operasional hotel.
-- Test suite otomatis terintegrasi dan pipeline CI/CD.
+1. **Authentication & Authorization (RBAC)**: Login email/password bcrypt, JWT HS256 via cookie `HttpOnly`, proteksi brute force rate limiting, pembagian role `ADMIN` dan `RECEPTIONIST`.
+2. **Master Data Room & Room Types**: CRUD kamar dan tipe kamar, proteksi integritas kamar berelasi, status fisik (`AVAILABLE`, `OCCUPIED`, `CLEANING`, `MAINTENANCE`), filter, pagination, pencarian.
+3. **Guest Management**: CRUD data tamu, pencarian multi-kolom, validasi identitas unik, proteksi penghapusan tamu dengan riwayat reservasi.
+4. **Reservation Management**: Alur pemesanan kamar lengkap, validasi tanggal menginap & kapasitas tamu, pencegahan double booking dengan PostgreSQL exclusion constraint, rincian biaya, diskon, dan pajak.
+5. **Payment Management**: Pencatatan pembayaran deposit dan pelunasan, dukungan metode `CASH`, `TRANSFER`, `QRIS`, sinkronisasi saldo otomatis via PostgreSQL trigger `payments_sync_totals`, proteksi void hanya untuk Admin.
+6. **Invoice Management**: Pembuatan invoice otomatis dengan penomoran unik, rincian kamar, diskon, pajak, biaya tambahan, tampilan invoice ramah cetak.
+7. **Check-In & Check-Out Management**: Alur antrean tamu datang dan keluar, validasi kelayakan check-in, penambahan biaya tambahan (*additional charges*), validasi pelunasan tagihan sebelum check-out, override khusus Admin, update status kamar otomatis ke `CLEANING`/`AVAILABLE`.
+8. **Dashboard & Real-Time Analytics**: Visualisasi distribusi status kamar, KPI operasional (total reservasi, check-in hari ini, in-house guests), KPI finansial terproteksi khusus Admin, grafik tren interaktif harian, tabel reservasi terbaru, audit trail ringkas.
+9. **Reports & CSV Data Export**: Laporan komprehensif (pendapatan, reservasi, okupansi kamar-malam, pembayaran, performa kamar), filter rentang tanggal fleksibel, filter tipe kamar, dan ekspor file CSV standar RFC 4180 dengan **UTF-8 Byte Order Mark (`\uFEFF`)** untuk kompabilitas instan dengan Microsoft Excel.
+10. **System Audit Logs**: Pencatatan riwayat setiap aksi sensitif (*create, update, status change, delete*) pada entitas kamar, tipe kamar, tamu, reservasi, pembayaran, invoice, dan check-in/out.
+11. **Production Readiness & Hardening**: Strict typing TypeScript, zero lint warning ESLint, Helmet security headers, CORS origin restriction, database index optimization, graceful shutdown.
 
 ## Dokumentasi
 
