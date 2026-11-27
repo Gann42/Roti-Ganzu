@@ -113,6 +113,9 @@ function sanitizeMidtransLabel(value: string, fallback: string, maxLen = 50): st
 /**
  * Menyusun item_details Midtrans yang selalu konsisten:
  * sum(price * quantity) === grossAmount (termasuk potongan diskon atau pembulatan).
+ *
+ * Semua harga dibulatkan ke integer (Midtrans tidak menerima desimal).
+ * Selisih akhir direkonsiliasi via item ADJUSTMENT agar tidak gagal validasi Midtrans.
  */
 function buildMidtransItemDetails(
   items: MidtransSnapItemInput[],
@@ -120,8 +123,8 @@ function buildMidtransItemDetails(
   roundedDiscount: number,
 ): MidtransItemDetailPayload[] {
   const details: MidtransItemDetailPayload[] = items.map((it) => {
-    const unitPrice = Math.round(it.price);
-    const qty = Math.round(it.quantity);
+    const unitPrice = Math.round(Number(it.price));
+    const qty = Math.round(Number(it.quantity));
     if (!Number.isFinite(unitPrice) || unitPrice < 0 || !Number.isFinite(qty) || qty <= 0) {
       throw new ApiError(400, `Data item Midtrans tidak valid untuk "${it.name}".`);
     }
@@ -142,8 +145,8 @@ function buildMidtransItemDetails(
     });
   }
 
-  // Midtrans Snap menolak request bila sum(item_details) !== transaction_details.gross_amount.
-  // Rekonsiliasi selisih (mis. diskon yang tidak ikut terkirim atau pembulatan pajak).
+  // Rekonsiliasi selisih agar sum(item_details) selalu === gross_amount.
+  // Harus dihitung SETELAH semua item (termasuk diskon) ditambahkan.
   const currentSum = details.reduce(
     (sum, item) => sum + item.price * item.quantity,
     0,
@@ -151,6 +154,8 @@ function buildMidtransItemDetails(
   const diff = roundedGross - currentSum;
 
   if (diff !== 0) {
+    // Jika item DISCOUNT sudah ada (roundedDiscount > 0), tambah ADJUSTMENT terpisah.
+    // Jika belum ada diskon dan diff negatif, pakai label DISCOUNT.
     if (diff < 0 && roundedDiscount === 0) {
       details.push({
         id: "DISCOUNT",
@@ -232,9 +237,24 @@ async function validateCatalogItemsIfPresent(items: MidtransSnapItemInput[]) {
 
 /**
  * Membuat Snap Token Midtrans untuk kasir POS GANZU BAKERY.
- * Tidak membatasi `enabled_payments` agar seluruh kanal aktif pada dashboard
- * Midtrans merchant (Virtual Account bank lengkap, QRIS, e-wallet, dll.) tampil penuh.
+ * `enabled_payments` dipasang eksplisit agar Virtual Account bank lengkap
+ * dan QRIS selalu tampil di popup Snap, terlepas dari konfigurasi default dashboard.
  */
+
+/** Daftar metode pembayaran yang ditampilkan di popup Midtrans Snap. */
+const SNAP_ENABLED_PAYMENTS = [
+  // Virtual Account bank
+  "bca_va",
+  "bni_va",
+  "bri_va",
+  "mandiri_bill",
+  "permata_va",
+  "other_va",
+  // QRIS (mencakup GoPay, ShopeePay, Dana, OVO, dll via QRIS)
+  "gopay",
+  "qris",
+];
+
 export async function createMidtransSnapToken(
   input: CreateMidtransSnapInput,
 ): Promise<MidtransSnapResult> {
@@ -267,6 +287,7 @@ export async function createMidtransSnapToken(
         100,
       ),
     },
+    enabled_payments: SNAP_ENABLED_PAYMENTS,
   };
 
   if (Array.isArray(input.items) && input.items.length > 0) {
