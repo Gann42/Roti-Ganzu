@@ -19,6 +19,11 @@ import {
   XCircle,
 } from "lucide-react";
 
+import { EmptyState } from "@/components/shared/empty-state";
+import { ErrorState } from "@/components/shared/error-state";
+import { FilterPanel } from "@/components/shared/filter-panel";
+import { PageHeader } from "@/components/shared/page-header";
+import { StatCard } from "@/components/shared/stat-card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -239,52 +244,42 @@ export function CategoriesPageClient() {
 
   return (
     <div className="space-y-5">
-      {/* Header */}
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">
-            GANZU BAKERY · Master Data
-          </p>
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <h2 className="font-serif text-2xl font-bold tracking-tight sm:text-3xl">
-              Kategori Produk
-            </h2>
-            {!isAdmin ? (
-              <Badge variant="outline" className="text-[11px]">
-                Mode Kasir · Baca Saja
-              </Badge>
-            ) : null}
-          </div>
-          <p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted-foreground">
-            {isAdmin
-              ? "Kelola pengelompokan produk bakery (Bread, Cake, Pastry, Cookies, Donuts, Drinks) agar katalog dan kasir tertata rapi."
-              : "Daftar kategori aktif GANZU BAKERY untuk mempermudah pencarian produk saat transaksi."}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={refresh}
-            disabled={loading}
-          >
-            {loading ? (
-              <LoaderCircle className="animate-spin" aria-hidden="true" />
-            ) : (
-              <RefreshCw aria-hidden="true" />
-            )}
-            Muat Ulang
-          </Button>
-          {isAdmin ? (
-            <Button type="button" size="sm" onClick={openCreateDialog}>
-              <Plus aria-hidden="true" />
-              Tambah Kategori
+      <PageHeader
+        title="Kategori Produk"
+        eyebrow="Master Data"
+        description={
+          isAdmin
+            ? "Kelola pengelompokan produk bakery (Bread, Cake, Pastry, Cookies, Donuts, Drinks) agar katalog dan kasir tertata rapi."
+            : "Daftar kategori aktif GANZU BAKERY untuk mempermudah pencarian produk saat transaksi."
+        }
+        badge={
+          !isAdmin ? <Badge variant="muted">Mode Kasir · Baca Saja</Badge> : null
+        }
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={refresh}
+              disabled={loading}
+            >
+              {loading ? (
+                <LoaderCircle className="animate-spin" aria-hidden="true" />
+              ) : (
+                <RefreshCw aria-hidden="true" />
+              )}
+              Muat Ulang
             </Button>
-          ) : null}
-        </div>
-      </header>
+            {isAdmin ? (
+              <Button type="button" size="sm" onClick={openCreateDialog}>
+                <Plus aria-hidden="true" />
+                Tambah Kategori
+              </Button>
+            ) : null}
+          </>
+        }
+      />
 
       {/* Banner jika BAKERY_DATABASE_URL belum dikonfigurasi */}
       {meta?.bakeryDatabaseReady === false ? (
@@ -300,61 +295,34 @@ export function CategoriesPageClient() {
         </Alert>
       ) : null}
 
-      {/* Summary Cards */}
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <Tags className="size-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">Total Kategori</p>
-            <p className="text-lg font-semibold leading-tight tabular-nums">
-              {formatNumber(summary.totalCategories)}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-            <CheckCircle2 className="size-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">Kategori Aktif</p>
-            <p className="text-lg font-semibold leading-tight tabular-nums">
-              {formatNumber(summary.activeCategories)}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-            <XCircle className="size-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">
-              Kategori Nonaktif
-            </p>
-            <p className="text-lg font-semibold leading-tight tabular-nums">
-              {formatNumber(summary.inactiveCategories)}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-amber-500/15 text-amber-800 dark:text-amber-300">
-            <Croissant className="size-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">Total Produk</p>
-            <p className="text-lg font-semibold leading-tight tabular-nums">
-              {formatNumber(summary.totalLinkedProducts)}
-            </p>
-          </div>
-        </div>
+        <StatCard
+          label="Total Kategori"
+          value={formatNumber(summary.totalCategories)}
+          icon={Tags}
+          tone="brand"
+        />
+        <StatCard
+          label="Kategori Aktif"
+          value={formatNumber(summary.activeCategories)}
+          icon={CheckCircle2}
+          tone="success"
+        />
+        <StatCard
+          label="Kategori Nonaktif"
+          value={formatNumber(summary.inactiveCategories)}
+          icon={XCircle}
+          tone="neutral"
+        />
+        <StatCard
+          label="Total Produk"
+          value={formatNumber(summary.totalLinkedProducts)}
+          icon={Croissant}
+          tone="warning"
+        />
       </section>
 
-      {/* Filter Bar */}
-      <div className="rounded-xl border bg-card p-4 shadow-xs">
+      <FilterPanel>
         <div
           className={
             isAdmin
@@ -427,19 +395,14 @@ export function CategoriesPageClient() {
             </Button>
           </div>
         </div>
-      </div>
+      </FilterPanel>
 
-      {/* Error State */}
       {error ? (
-        <Alert variant="destructive">
-          <AlertTitle>Gagal memuat kategori</AlertTitle>
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-            <span>{error}</span>
-            <Button type="button" variant="outline" size="sm" onClick={refresh}>
-              Coba Lagi
-            </Button>
-          </AlertDescription>
-        </Alert>
+        <ErrorState
+          title="Gagal memuat kategori"
+          description={error}
+          onRetry={refresh}
+        />
       ) : null}
 
       {/* Content */}
@@ -450,38 +413,33 @@ export function CategoriesPageClient() {
           <Skeleton className="h-14 w-full rounded-xl" />
         </div>
       ) : categories.length === 0 ? (
-        <div className="rounded-xl border border-dashed bg-card px-6 py-14 text-center">
-          <span className="mx-auto flex size-12 items-center justify-center rounded-full bg-secondary text-primary">
-            <Tags className="size-5" aria-hidden="true" />
-          </span>
-          <h3 className="mt-3 text-sm font-semibold">
-            {hasFilters
+        <EmptyState
+          icon={Tags}
+          title={
+            hasFilters
               ? "Tidak ada kategori yang cocok"
-              : "Belum ada kategori produk"}
-          </h3>
-          <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-muted-foreground">
-            {hasFilters
+              : "Belum ada kategori produk"
+          }
+          description={
+            hasFilters
               ? "Ubah kata kunci pencarian atau reset filter untuk melihat seluruh kategori."
               : isAdmin
                 ? "Tambahkan kategori seperti Bread, Cake, Pastry, Cookies, Donuts, atau Drinks untuk mulai menyusun katalog."
-                : "Belum ada kategori aktif yang tersedia saat ini."}
-          </p>
-          {isAdmin && !hasFilters ? (
-            <Button
-              type="button"
-              size="sm"
-              className="mt-4"
-              onClick={openCreateDialog}
-            >
-              <Plus aria-hidden="true" />
-              Tambah Kategori Pertama
-            </Button>
-          ) : null}
-        </div>
+                : "Belum ada kategori aktif yang tersedia saat ini."
+          }
+          action={
+            isAdmin && !hasFilters ? (
+              <Button type="button" size="sm" onClick={openCreateDialog}>
+                <Plus aria-hidden="true" />
+                Tambah Kategori Pertama
+              </Button>
+            ) : null
+          }
+        />
       ) : (
         <>
           {/* Desktop & Tablet Table */}
-          <div className="hidden overflow-x-auto rounded-xl border bg-card shadow-xs md:block">
+          <div className="hidden overflow-x-auto rounded-xl border border-border bg-card shadow-[var(--shadow-card)] md:block">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -520,19 +478,9 @@ export function CategoriesPageClient() {
                     </TableCell>
                     <TableCell>
                       {item.isActive ? (
-                        <Badge
-                          variant="outline"
-                          className="border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                        >
-                          Aktif
-                        </Badge>
+                        <Badge variant="success">Aktif</Badge>
                       ) : (
-                        <Badge
-                          variant="outline"
-                          className="text-muted-foreground"
-                        >
-                          Nonaktif
-                        </Badge>
+                        <Badge variant="muted">Nonaktif</Badge>
                       )}
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
@@ -583,7 +531,7 @@ export function CategoriesPageClient() {
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="size-8 text-destructive hover:text-destructive"
+                            className="size-8 text-danger hover:text-danger"
                             onClick={() => {
                               setDeleteTarget(item);
                               setDeleteError(null);
@@ -608,7 +556,7 @@ export function CategoriesPageClient() {
             {categories.map((item) => (
               <div
                 key={item.id}
-                className="rounded-xl border bg-card p-4 shadow-xs"
+                className="rounded-xl border border-border bg-card p-4 shadow-[var(--shadow-card)]"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -620,17 +568,11 @@ export function CategoriesPageClient() {
                     </p>
                   </div>
                   {item.isActive ? (
-                    <Badge
-                      variant="outline"
-                      className="shrink-0 border-emerald-600/30 bg-emerald-500/10 text-emerald-700"
-                    >
+                    <Badge variant="success" className="shrink-0">
                       Aktif
                     </Badge>
                   ) : (
-                    <Badge
-                      variant="outline"
-                      className="shrink-0 text-muted-foreground"
-                    >
+                    <Badge variant="muted" className="shrink-0">
                       Nonaktif
                     </Badge>
                   )}
@@ -666,7 +608,7 @@ export function CategoriesPageClient() {
                         type="button"
                         variant="outline"
                         size="sm"
-                        className="h-7 px-2 text-xs text-destructive"
+                        className="h-7 px-2 text-xs text-danger"
                         onClick={() => {
                           setDeleteTarget(item);
                           setDeleteError(null);
@@ -684,7 +626,7 @@ export function CategoriesPageClient() {
 
           {/* Pagination */}
           {meta && meta.totalPages > 1 ? (
-            <div className="flex items-center justify-between rounded-xl border bg-card px-4 py-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-xs shadow-[var(--shadow-card)]">
               <span className="text-muted-foreground">
                 Halaman {meta.page} dari {meta.totalPages} ({meta.total}{" "}
                 kategori)

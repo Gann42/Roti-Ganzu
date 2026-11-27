@@ -3,8 +3,6 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  AlertCircle,
-  ArrowLeft,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -26,6 +24,11 @@ import {
   XCircle,
 } from "lucide-react";
 
+import { EmptyState } from "@/components/shared/empty-state";
+import { ErrorState } from "@/components/shared/error-state";
+import { FilterPanel } from "@/components/shared/filter-panel";
+import { PageHeader } from "@/components/shared/page-header";
+import { StatCard } from "@/components/shared/stat-card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -133,25 +136,17 @@ export function SuppliersPageClient() {
 
   if (!isAdmin) {
     return (
-      <div className="flex flex-col items-center justify-center gap-4 rounded-2xl border bg-card px-6 py-16 text-center shadow-xs">
-        <div className="flex size-14 items-center justify-center rounded-full bg-destructive/10 text-destructive">
-          <AlertCircle className="size-7" aria-hidden="true" />
-        </div>
-        <div className="space-y-1">
-          <h2 className="text-lg font-semibold">
-            Akses Terbatas (Khusus Admin)
-          </h2>
-          <p className="max-w-md text-xs leading-5 text-muted-foreground">
-            Halaman Manajemen Supplier GANZU BAKERY hanya dapat diakses oleh
-            Administrator untuk pengelolaan pemasok bahan baku dan stok toko.
-          </p>
-        </div>
-        <Button asChild variant="outline" size="sm" className="gap-1.5">
-          <Link href="/dashboard">
-            <ArrowLeft className="size-4" aria-hidden="true" />
-            Kembali ke Dashboard
-          </Link>
-        </Button>
+      <div className="mx-auto max-w-xl py-8">
+        <EmptyState
+          icon={Shield}
+          title="Akses Terbatas (Khusus Admin)"
+          description="Halaman Manajemen Supplier GANZU BAKERY hanya dapat diakses oleh Administrator untuk pengelolaan pemasok bahan baku dan stok toko."
+          action={
+            <Button asChild variant="outline" size="sm">
+              <Link href="/dashboard">Kembali ke Dashboard</Link>
+            </Button>
+          }
+        />
       </div>
     );
   }
@@ -273,48 +268,39 @@ export function SuppliersPageClient() {
 
   return (
     <div className="space-y-5">
-      {/* Header */}
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">
-            GANZU BAKERY · Master Data
-          </p>
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <h2 className="font-serif text-2xl font-bold tracking-tight sm:text-3xl">
-              Manajemen Supplier
-            </h2>
-            <Badge variant="outline" className="gap-1 text-[11px]">
-              <Shield className="size-3 text-primary" aria-hidden="true" />
-              Admin Only
-            </Badge>
-          </div>
-          <p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted-foreground">
-            Kelola daftar pemasok bahan baku, kemasan, dan produk pendamping
-            untuk operasional harian GANZU BAKERY.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={refresh}
-            disabled={loading}
-          >
-            {loading ? (
-              <LoaderCircle className="animate-spin" aria-hidden="true" />
-            ) : (
-              <RefreshCw aria-hidden="true" />
-            )}
-            Muat Ulang
-          </Button>
-          <Button type="button" size="sm" onClick={openCreateDialog}>
-            <Plus aria-hidden="true" />
-            Tambah Supplier
-          </Button>
-        </div>
-      </header>
+      <PageHeader
+        title="Manajemen Supplier"
+        eyebrow="Master Data"
+        description="Kelola daftar pemasok bahan baku, kemasan, dan produk pendamping untuk operasional harian GANZU BAKERY."
+        badge={
+          <Badge variant="muted" className="gap-1">
+            <Shield className="size-3" aria-hidden="true" />
+            Admin Only
+          </Badge>
+        }
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={refresh}
+              disabled={loading}
+            >
+              {loading ? (
+                <LoaderCircle className="animate-spin" aria-hidden="true" />
+              ) : (
+                <RefreshCw aria-hidden="true" />
+              )}
+              Muat Ulang
+            </Button>
+            <Button type="button" size="sm" onClick={openCreateDialog}>
+              <Plus aria-hidden="true" />
+              Tambah Supplier
+            </Button>
+          </>
+        }
+      />
 
       {/* Banner jika BAKERY_DATABASE_URL belum dikonfigurasi */}
       {meta?.bakeryDatabaseReady === false ? (
@@ -330,63 +316,34 @@ export function SuppliersPageClient() {
         </Alert>
       ) : null}
 
-      {/* Summary Cards */}
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <Truck className="size-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">Total Supplier</p>
-            <p className="text-lg font-semibold leading-tight tabular-nums">
-              {formatNumber(summary.totalSuppliers)}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-            <CheckCircle2 className="size-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">Supplier Aktif</p>
-            <p className="text-lg font-semibold leading-tight tabular-nums">
-              {formatNumber(summary.activeSuppliers)}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-            <XCircle className="size-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">
-              Supplier Nonaktif
-            </p>
-            <p className="text-lg font-semibold leading-tight tabular-nums">
-              {formatNumber(summary.inactiveSuppliers)}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-amber-500/15 text-amber-800 dark:text-amber-300">
-            <Croissant className="size-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">
-              Produk Terhubung
-            </p>
-            <p className="text-lg font-semibold leading-tight tabular-nums">
-              {formatNumber(summary.linkedProducts)}
-            </p>
-          </div>
-        </div>
+        <StatCard
+          label="Total Supplier"
+          value={formatNumber(summary.totalSuppliers)}
+          icon={Truck}
+          tone="brand"
+        />
+        <StatCard
+          label="Supplier Aktif"
+          value={formatNumber(summary.activeSuppliers)}
+          icon={CheckCircle2}
+          tone="success"
+        />
+        <StatCard
+          label="Supplier Nonaktif"
+          value={formatNumber(summary.inactiveSuppliers)}
+          icon={XCircle}
+          tone="neutral"
+        />
+        <StatCard
+          label="Produk Terhubung"
+          value={formatNumber(summary.linkedProducts)}
+          icon={Croissant}
+          tone="warning"
+        />
       </section>
 
-      {/* Filter Bar */}
-      <div className="rounded-xl border bg-card p-4 shadow-xs">
+      <FilterPanel>
         <div className="grid gap-3 md:grid-cols-[minmax(0,1.6fr)_200px_auto]">
           <div className="space-y-1.5">
             <Label
@@ -451,19 +408,14 @@ export function SuppliersPageClient() {
             </Button>
           </div>
         </div>
-      </div>
+      </FilterPanel>
 
-      {/* Error State */}
       {error ? (
-        <Alert variant="destructive">
-          <AlertTitle>Gagal memuat supplier</AlertTitle>
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-            <span>{error}</span>
-            <Button type="button" variant="outline" size="sm" onClick={refresh}>
-              Coba Lagi
-            </Button>
-          </AlertDescription>
-        </Alert>
+        <ErrorState
+          title="Gagal memuat supplier"
+          description={error}
+          onRetry={refresh}
+        />
       ) : null}
 
       {/* Content */}
@@ -474,34 +426,29 @@ export function SuppliersPageClient() {
           <Skeleton className="h-14 w-full rounded-xl" />
         </div>
       ) : suppliers.length === 0 ? (
-        <div className="rounded-xl border border-dashed bg-card px-6 py-14 text-center">
-          <span className="mx-auto flex size-12 items-center justify-center rounded-full bg-secondary text-primary">
-            <Truck className="size-5" aria-hidden="true" />
-          </span>
-          <h3 className="mt-3 text-sm font-semibold">
-            {hasFilters ? "Tidak ada supplier yang cocok" : "Belum ada supplier"}
-          </h3>
-          <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-muted-foreground">
-            {hasFilters
+        <EmptyState
+          icon={Truck}
+          title={
+            hasFilters ? "Tidak ada supplier yang cocok" : "Belum ada supplier"
+          }
+          description={
+            hasFilters
               ? "Ubah kata kunci pencarian atau reset filter untuk melihat seluruh pemasok."
-              : "Tambahkan pemasok bahan baku bakery untuk memudahkan pemesanan dan pencatatan stok masuk."}
-          </p>
-          {!hasFilters ? (
-            <Button
-              type="button"
-              size="sm"
-              className="mt-4"
-              onClick={openCreateDialog}
-            >
-              <Plus aria-hidden="true" />
-              Tambah Supplier Pertama
-            </Button>
-          ) : null}
-        </div>
+              : "Tambahkan pemasok bahan baku bakery untuk memudahkan pemesanan dan pencatatan stok masuk."
+          }
+          action={
+            !hasFilters ? (
+              <Button type="button" size="sm" onClick={openCreateDialog}>
+                <Plus aria-hidden="true" />
+                Tambah Supplier Pertama
+              </Button>
+            ) : null
+          }
+        />
       ) : (
         <>
           {/* Desktop & Tablet Table */}
-          <div className="hidden overflow-x-auto rounded-xl border bg-card shadow-xs md:block">
+          <div className="hidden overflow-x-auto rounded-xl border border-border bg-card shadow-[var(--shadow-card)] md:block">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -576,19 +523,9 @@ export function SuppliersPageClient() {
                     </TableCell>
                     <TableCell>
                       {item.isActive ? (
-                        <Badge
-                          variant="outline"
-                          className="border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                        >
-                          Aktif
-                        </Badge>
+                        <Badge variant="success">Aktif</Badge>
                       ) : (
-                        <Badge
-                          variant="outline"
-                          className="text-muted-foreground"
-                        >
-                          Nonaktif
-                        </Badge>
+                        <Badge variant="muted">Nonaktif</Badge>
                       )}
                     </TableCell>
                     <TableCell className="pr-5 text-right">
@@ -635,7 +572,7 @@ export function SuppliersPageClient() {
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="size-8 text-destructive hover:text-destructive"
+                          className="size-8 text-danger hover:text-danger"
                           onClick={() => {
                             setDeleteTarget(item);
                             setDeleteError(null);
@@ -659,7 +596,7 @@ export function SuppliersPageClient() {
             {suppliers.map((item) => (
               <div
                 key={item.id}
-                className="rounded-xl border bg-card p-4 shadow-xs"
+                className="rounded-xl border border-border bg-card p-4 shadow-[var(--shadow-card)]"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -673,17 +610,11 @@ export function SuppliersPageClient() {
                     </p>
                   </div>
                   {item.isActive ? (
-                    <Badge
-                      variant="outline"
-                      className="shrink-0 border-emerald-600/30 bg-emerald-500/10 text-emerald-700"
-                    >
+                    <Badge variant="success" className="shrink-0">
                       Aktif
                     </Badge>
                   ) : (
-                    <Badge
-                      variant="outline"
-                      className="shrink-0 text-muted-foreground"
-                    >
+                    <Badge variant="muted" className="shrink-0">
                       Nonaktif
                     </Badge>
                   )}
@@ -739,7 +670,7 @@ export function SuppliersPageClient() {
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="h-7 px-2 text-xs text-destructive"
+                      className="h-7 px-2 text-xs text-danger"
                       onClick={() => {
                         setDeleteTarget(item);
                         setDeleteError(null);
@@ -756,7 +687,7 @@ export function SuppliersPageClient() {
 
           {/* Pagination */}
           {meta && meta.totalPages > 1 ? (
-            <div className="flex items-center justify-between rounded-xl border bg-card px-4 py-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-xs shadow-[var(--shadow-card)]">
               <span className="text-muted-foreground">
                 Halaman {meta.page} dari {meta.totalPages} ({meta.total}{" "}
                 supplier)

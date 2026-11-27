@@ -13,7 +13,10 @@ import {
   X,
 } from "lucide-react";
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { EmptyState } from "@/components/shared/empty-state";
+import { ErrorState } from "@/components/shared/error-state";
+import { FilterPanel } from "@/components/shared/filter-panel";
+import { PageHeader } from "@/components/shared/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -90,24 +93,22 @@ const actionLabels: Record<string, string> = {
   RESET_USER_PASSWORD: "Reset Password",
 };
 
+type ActionBadgeVariant = "success" | "danger" | "warning" | "muted" | "outline";
+
 function formatActionLabel(action: string): string {
   return actionLabels[action] ?? action.replaceAll("_", " ");
 }
 
-function actionBadgeClass(action: string): string {
-  if (action === "CREATE_SALE") {
-    return "border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
-  }
+function actionBadgeVariant(action: string): ActionBadgeVariant {
+  if (action === "CREATE_SALE") return "success";
   if (action.startsWith("STOCK_WASTE") || action.startsWith("DELETE_")) {
-    return "border-destructive/35 bg-destructive/10 text-destructive";
+    return "danger";
   }
   if (action.startsWith("STOCK_") || action === "UPDATE_MIN_STOCK") {
-    return "border-amber-600/35 bg-amber-500/15 text-amber-800 dark:text-amber-300";
+    return "warning";
   }
-  if (action === "LOGIN" || action === "LOGOUT") {
-    return "border-sky-600/30 bg-sky-500/10 text-sky-700 dark:text-sky-300";
-  }
-  return "border-primary/30 bg-primary/10 text-primary";
+  if (action === "LOGIN" || action === "LOGOUT") return "muted";
+  return "outline";
 }
 
 export function BakeryActivityLogsPageClient() {
@@ -227,48 +228,50 @@ export function BakeryActivityLogsPageClient() {
     search || (isAdmin && userIdFilter) || actionFilter || startDate || endDate,
   );
 
+  function handleResetFilters() {
+    setSearch("");
+    setUserIdFilter("");
+    setActionFilter("");
+    setStartDate("");
+    setEndDate("");
+    setPage(1);
+  }
+
   return (
     <div className="space-y-5">
-      {/* Header */}
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">
-            GANZU BAKERY · Audit &amp; Keamanan
-          </p>
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <h2 className="font-serif text-2xl font-bold tracking-tight sm:text-3xl">
-              Log Aktivitas Bakery
-            </h2>
-            <Badge variant="outline" className="gap-1 text-[11px]">
-              <Lock className="size-3 text-primary" aria-hidden="true" />
-              Baca Saja (Immutable)
-            </Badge>
-          </div>
-          <p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted-foreground">
-            {isAdmin
-              ? "Rekam jejak seluruh aktivitas operasional dan administratif GANZU BAKERY (login/logout, produk, kategori, supplier, stok, transaksi POS, identitas toko, dan pengguna)."
-              : "Riwayat aktivitas operasional Anda sendiri (login, logout, dan transaksi POS yang Anda proses)."}
-          </p>
-        </div>
+      <PageHeader
+        eyebrow="Audit & Keamanan"
+        title="Log Aktivitas Bakery"
+        badge={
+          <Badge variant="outline" className="gap-1 border-primary/25 text-primary">
+            <Lock aria-hidden="true" />
+            Baca Saja (Immutable)
+          </Badge>
+        }
+        description={
+          isAdmin
+            ? "Rekam jejak seluruh aktivitas operasional dan administratif GANZU BAKERY: login/logout, produk, kategori, supplier, stok, transaksi POS, identitas toko, dan pengguna."
+            : "Riwayat aktivitas operasional Anda sendiri: login, logout, dan transaksi POS yang Anda proses."
+        }
+        actions={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={refresh}
+            disabled={loading}
+          >
+            {loading ? (
+              <LoaderCircle className="animate-spin" aria-hidden="true" />
+            ) : (
+              <RefreshCw aria-hidden="true" />
+            )}
+            Muat Ulang
+          </Button>
+        }
+      />
 
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={refresh}
-          disabled={loading}
-        >
-          {loading ? (
-            <LoaderCircle className="animate-spin" aria-hidden="true" />
-          ) : (
-            <RefreshCw aria-hidden="true" />
-          )}
-          Muat Ulang
-        </Button>
-      </header>
-
-      {/* Filter Bar */}
-      <div className="rounded-xl border bg-card p-4 shadow-xs">
+      <FilterPanel>
         <div
           className={
             isAdmin
@@ -279,7 +282,7 @@ export function BakeryActivityLogsPageClient() {
           <div className="space-y-1.5">
             <Label
               htmlFor="log-search"
-              className="text-xs text-muted-foreground"
+              className="text-[11px] text-muted-foreground"
             >
               Cari aktivitas
             </Label>
@@ -305,7 +308,7 @@ export function BakeryActivityLogsPageClient() {
             <div className="space-y-1.5">
               <Label
                 htmlFor="log-user"
-                className="text-xs text-muted-foreground"
+                className="text-[11px] text-muted-foreground"
               >
                 Pengguna
               </Label>
@@ -330,7 +333,7 @@ export function BakeryActivityLogsPageClient() {
           <div className="space-y-1.5">
             <Label
               htmlFor="log-action"
-              className="text-xs text-muted-foreground"
+              className="text-[11px] text-muted-foreground"
             >
               Jenis aktivitas
             </Label>
@@ -354,7 +357,7 @@ export function BakeryActivityLogsPageClient() {
           <div className="space-y-1.5">
             <Label
               htmlFor="log-start"
-              className="text-xs text-muted-foreground"
+              className="text-[11px] text-muted-foreground"
             >
               Dari tanggal
             </Label>
@@ -370,7 +373,10 @@ export function BakeryActivityLogsPageClient() {
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="log-end" className="text-xs text-muted-foreground">
+            <Label
+              htmlFor="log-end"
+              className="text-[11px] text-muted-foreground"
+            >
               Sampai tanggal
             </Label>
             <Input
@@ -390,27 +396,21 @@ export function BakeryActivityLogsPageClient() {
               variant="outline"
               className="w-full lg:w-auto"
               disabled={!hasFilters}
-              onClick={() => {
-                setSearch("");
-                setUserIdFilter("");
-                setActionFilter("");
-                setStartDate("");
-                setEndDate("");
-                setPage(1);
-              }}
+              onClick={handleResetFilters}
             >
               <X aria-hidden="true" />
               Reset
             </Button>
           </div>
         </div>
-      </div>
+      </FilterPanel>
 
       {error ? (
-        <Alert variant="destructive">
-          <AlertTitle>Gagal memuat log aktivitas</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
+        <ErrorState
+          title="Gagal memuat log aktivitas"
+          description={error}
+          onRetry={refresh}
+        />
       ) : null}
 
       {loading && logs.length === 0 ? (
@@ -420,25 +420,36 @@ export function BakeryActivityLogsPageClient() {
           <Skeleton className="h-14 w-full rounded-xl" />
         </div>
       ) : logs.length === 0 ? (
-        <div className="rounded-xl border border-dashed bg-card px-6 py-14 text-center">
-          <span className="mx-auto flex size-12 items-center justify-center rounded-full bg-secondary text-primary">
-            <History className="size-5" aria-hidden="true" />
-          </span>
-          <h3 className="mt-3 text-sm font-semibold">
-            {hasFilters
+        <EmptyState
+          icon={History}
+          title={
+            hasFilters
               ? "Tidak ada log aktivitas yang cocok"
-              : "Belum ada log aktivitas"}
-          </h3>
-          <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-muted-foreground">
-            {hasFilters
+              : "Belum ada log aktivitas"
+          }
+          description={
+            hasFilters
               ? "Ubah filter tanggal, jenis aktivitas, atau kata kunci pencarian."
-              : "Aktivitas sistem yang berhasil akan tercatat secara otomatis di sini."}
-          </p>
-        </div>
+              : "Aktivitas sistem yang berhasil akan tercatat secara otomatis di sini."
+          }
+          action={
+            hasFilters ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleResetFilters}
+              >
+                <X aria-hidden="true" />
+                Reset Filter
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
         <>
-          {/* Desktop & Tablet Table */}
-          <div className="hidden overflow-x-auto rounded-xl border bg-card shadow-xs md:block">
+          {/* Desktop & tablet table */}
+          <div className="hidden overflow-x-auto rounded-xl border border-border bg-card md:block">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -453,7 +464,7 @@ export function BakeryActivityLogsPageClient() {
               <TableBody>
                 {logs.map((log) => (
                   <TableRow key={log.id}>
-                    <TableCell className="pl-5 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+                    <TableCell className="whitespace-nowrap pl-5 text-xs text-muted-foreground tabular-nums">
                       {formatDateTime(log.createdAt)}
                     </TableCell>
                     <TableCell>
@@ -467,10 +478,7 @@ export function BakeryActivityLogsPageClient() {
                       </div>
                     </TableCell>
                     <TableCell>
-                      <Badge
-                        variant="outline"
-                        className={actionBadgeClass(log.action)}
-                      >
+                      <Badge variant={actionBadgeVariant(log.action)}>
                         {formatActionLabel(log.action)}
                       </Badge>
                     </TableCell>
@@ -510,12 +518,12 @@ export function BakeryActivityLogsPageClient() {
             </Table>
           </div>
 
-          {/* Mobile Cards */}
+          {/* Mobile cards */}
           <div className="space-y-3 md:hidden">
             {logs.map((log) => (
               <div
                 key={log.id}
-                className="rounded-xl border bg-card p-4 shadow-xs"
+                className="rounded-xl border border-border bg-card p-4 shadow-[var(--shadow-card)]"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -529,17 +537,14 @@ export function BakeryActivityLogsPageClient() {
                       {formatDateTime(log.createdAt)}
                     </p>
                   </div>
-                  <Badge
-                    variant="outline"
-                    className={actionBadgeClass(log.action)}
-                  >
+                  <Badge variant={actionBadgeVariant(log.action)}>
                     {formatActionLabel(log.action)}
                   </Badge>
                 </div>
                 <p className="mt-2 text-xs text-muted-foreground">
                   {log.description ?? "—"}
                 </p>
-                <div className="mt-2.5 flex items-center justify-between border-t pt-2.5">
+                <div className="mt-2.5 flex items-center justify-between border-t border-border pt-2.5">
                   <span className="font-mono text-[10px] text-muted-foreground">
                     {log.entity}
                     {log.entityId ? ` · ${log.entityId.slice(0, 12)}` : ""}
@@ -549,8 +554,15 @@ export function BakeryActivityLogsPageClient() {
                     variant="outline"
                     size="sm"
                     className="h-7 px-2 text-xs"
+                    disabled={loadingDetailId === log.id}
                     onClick={() => handleOpenDetail(log)}
                   >
+                    {loadingDetailId === log.id ? (
+                      <LoaderCircle
+                        className="size-3.5 animate-spin"
+                        aria-hidden="true"
+                      />
+                    ) : null}
                     Detail
                   </Button>
                 </div>
@@ -560,7 +572,7 @@ export function BakeryActivityLogsPageClient() {
 
           {/* Pagination */}
           {meta && meta.totalPages > 1 ? (
-            <div className="flex items-center justify-between rounded-xl border bg-card px-4 py-3 text-xs">
+            <div className="flex items-center justify-between rounded-xl border border-border bg-card px-4 py-3 text-xs">
               <span className="text-muted-foreground">
                 Halaman {meta.page} dari {meta.totalPages} (
                 {formatNumber(meta.total)} log)
@@ -594,7 +606,7 @@ export function BakeryActivityLogsPageClient() {
         </>
       )}
 
-      {/* Dialog Detail Aktivitas (Read-Only) */}
+      {/* Dialog detail aktivitas (read-only) */}
       {detailOpen && detailLog ? (
         <Dialog
           open
@@ -604,7 +616,7 @@ export function BakeryActivityLogsPageClient() {
           size="md"
         >
           <div className="space-y-3 text-xs">
-            <div className="grid grid-cols-2 gap-3 rounded-xl border bg-secondary/35 p-3.5">
+            <div className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-muted/30 p-3.5">
               <div>
                 <p className="text-[11px] text-muted-foreground">Pengguna</p>
                 <p className="mt-0.5 font-semibold text-foreground">
@@ -622,8 +634,8 @@ export function BakeryActivityLogsPageClient() {
                   Jenis Aktivitas
                 </p>
                 <Badge
-                  variant="outline"
-                  className={`mt-1 ${actionBadgeClass(detailLog.action)}`}
+                  variant={actionBadgeVariant(detailLog.action)}
+                  className="mt-1"
                 >
                   {formatActionLabel(detailLog.action)}
                 </Badge>
@@ -650,7 +662,7 @@ export function BakeryActivityLogsPageClient() {
               </div>
             </div>
 
-            <div className="rounded-xl border bg-card p-3.5">
+            <div className="rounded-lg border border-border bg-card p-3.5">
               <p className="text-[11px] text-muted-foreground">
                 Deskripsi Aktivitas
               </p>

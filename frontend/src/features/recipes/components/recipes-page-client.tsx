@@ -23,6 +23,11 @@ import {
   X,
 } from "lucide-react";
 
+import { EmptyState } from "@/components/shared/empty-state";
+import { ErrorState } from "@/components/shared/error-state";
+import { FilterPanel } from "@/components/shared/filter-panel";
+import { PageHeader } from "@/components/shared/page-header";
+import { StatCard } from "@/components/shared/stat-card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -324,59 +329,45 @@ export function RecipesPageClient() {
 
   return (
     <div className="space-y-5">
-      {/* Header */}
-      <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">
-            GANZU BAKERY · Resep &amp; Komposisi
-          </p>
-          <h2 className="mt-1 font-serif text-2xl font-bold tracking-tight sm:text-3xl">
-            Resep Produk
-          </h2>
-          <p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted-foreground">
-            Kelola komposisi bahan baku untuk setiap produk jadi, pantau
-            kesiapan stok, dan hitung estimasi HPP per batch maupun per unit.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
-          <Button
-            variant="outline"
-            size="sm"
-            className="whitespace-nowrap"
-            asChild
-          >
-            <Link href="/dashboard/products">
-              <Wheat aria-hidden="true" />
-              Kelola Bahan Baku
-            </Link>
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="whitespace-nowrap"
-            onClick={refresh}
-            disabled={loading}
-          >
-            {loading ? (
-              <LoaderCircle className="animate-spin" aria-hidden="true" />
-            ) : (
-              <RefreshCw aria-hidden="true" />
-            )}
-            Muat Ulang
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            className="whitespace-nowrap"
-            onClick={openCreateDialog}
-          >
-            <Plus aria-hidden="true" />
-            Buat Resep
-          </Button>
-        </div>
-      </header>
+      <PageHeader
+        title="Resep Produk"
+        eyebrow="Resep & Komposisi"
+        description="Kelola komposisi bahan baku untuk setiap produk jadi, pantau kesiapan stok, dan hitung estimasi HPP per batch maupun per unit."
+        actions={
+          <>
+            <Button variant="outline" size="sm" className="whitespace-nowrap" asChild>
+              <Link href="/dashboard/products">
+                <Wheat aria-hidden="true" />
+                Kelola Bahan Baku
+              </Link>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="whitespace-nowrap"
+              onClick={refresh}
+              disabled={loading}
+            >
+              {loading ? (
+                <LoaderCircle className="animate-spin" aria-hidden="true" />
+              ) : (
+                <RefreshCw aria-hidden="true" />
+              )}
+              Muat Ulang
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              className="whitespace-nowrap"
+              onClick={openCreateDialog}
+            >
+              <Plus aria-hidden="true" />
+              Buat Resep
+            </Button>
+          </>
+        }
+      />
 
       {meta?.bakeryDatabaseReady === false ? (
         <Alert>
@@ -389,61 +380,34 @@ export function RecipesPageClient() {
         </Alert>
       ) : null}
 
-      {/* Summary KPI Cards */}
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <ChefHat className="size-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">Total Resep</p>
-            <p className="text-lg font-semibold leading-tight tabular-nums">
-              {formatNumber(summary.totalRecipes)}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-            <CheckCircle2 className="size-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">Resep Aktif</p>
-            <p className="text-lg font-semibold leading-tight tabular-nums">
-              {formatNumber(summary.activeRecipes)}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-secondary text-muted-foreground">
-            <PauseCircle className="size-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">Resep Nonaktif</p>
-            <p className="text-lg font-semibold leading-tight tabular-nums">
-              {formatNumber(summary.inactiveRecipes)}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-amber-500/15 text-amber-800 dark:text-amber-300">
-            <Croissant className="size-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">
-              Produk Tanpa Resep
-            </p>
-            <p className="text-lg font-semibold leading-tight tabular-nums">
-              {formatNumber(summary.finishedGoodsWithoutRecipe)}
-            </p>
-          </div>
-        </div>
+        <StatCard
+          label="Total Resep"
+          value={formatNumber(summary.totalRecipes)}
+          icon={ChefHat}
+          tone="brand"
+        />
+        <StatCard
+          label="Resep Aktif"
+          value={formatNumber(summary.activeRecipes)}
+          icon={CheckCircle2}
+          tone="success"
+        />
+        <StatCard
+          label="Resep Nonaktif"
+          value={formatNumber(summary.inactiveRecipes)}
+          icon={PauseCircle}
+          tone="neutral"
+        />
+        <StatCard
+          label="Produk Tanpa Resep"
+          value={formatNumber(summary.finishedGoodsWithoutRecipe)}
+          icon={Croissant}
+          tone="warning"
+        />
       </section>
 
-      {/* Filter Bar */}
-      <div className="rounded-xl border bg-card p-4 shadow-xs">
+      <FilterPanel>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-12">
           <div className="space-y-1.5 sm:col-span-2 lg:col-span-6">
             <Label
@@ -508,19 +472,14 @@ export function RecipesPageClient() {
             </Button>
           </div>
         </div>
-      </div>
+      </FilterPanel>
 
-      {/* Error State */}
       {error ? (
-        <Alert variant="destructive">
-          <AlertTitle>Gagal memuat resep</AlertTitle>
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-            <span>{error}</span>
-            <Button type="button" variant="outline" size="sm" onClick={refresh}>
-              Coba Lagi
-            </Button>
-          </AlertDescription>
-        </Alert>
+        <ErrorState
+          title="Gagal memuat resep"
+          description={error}
+          onRetry={refresh}
+        />
       ) : null}
 
       {/* Content */}
@@ -531,34 +490,29 @@ export function RecipesPageClient() {
           <Skeleton className="h-16 w-full rounded-xl" />
         </div>
       ) : recipes.length === 0 ? (
-        <div className="rounded-xl border border-dashed bg-card px-6 py-14 text-center">
-          <span className="mx-auto flex size-12 items-center justify-center rounded-full bg-secondary text-primary">
-            <ChefHat className="size-5" aria-hidden="true" />
-          </span>
-          <h3 className="mt-3 text-sm font-semibold">
-            {hasFilters ? "Tidak ada resep yang cocok" : "Belum ada resep produk"}
-          </h3>
-          <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-muted-foreground">
-            {hasFilters
+        <EmptyState
+          icon={ChefHat}
+          title={
+            hasFilters ? "Tidak ada resep yang cocok" : "Belum ada resep produk"
+          }
+          description={
+            hasFilters
               ? "Ubah kata kunci pencarian atau reset filter untuk menampilkan seluruh resep."
-              : "Mulai buat resep untuk produk jadi GANZU BAKERY agar komposisi bahan baku dan estimasi HPP tercatat rapi."}
-          </p>
-          {!hasFilters ? (
-            <Button
-              type="button"
-              size="sm"
-              className="mt-4"
-              onClick={openCreateDialog}
-            >
-              <Plus aria-hidden="true" />
-              Buat Resep Pertama
-            </Button>
-          ) : null}
-        </div>
+              : "Mulai buat resep untuk produk jadi GANZU BAKERY agar komposisi bahan baku dan estimasi HPP tercatat rapi."
+          }
+          action={
+            !hasFilters ? (
+              <Button type="button" size="sm" onClick={openCreateDialog}>
+                <Plus aria-hidden="true" />
+                Buat Resep Pertama
+              </Button>
+            ) : null
+          }
+        />
       ) : (
         <>
           {/* Desktop Table */}
-          <div className="hidden overflow-x-auto rounded-xl border bg-card shadow-xs lg:block">
+          <div className="hidden overflow-x-auto rounded-xl border border-border bg-card shadow-[var(--shadow-card)] lg:block">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -617,10 +571,7 @@ export function RecipesPageClient() {
 
                     <TableCell className="text-center">
                       <div className="flex flex-col items-center gap-0.5">
-                        <Badge
-                          variant="outline"
-                          className="gap-1 border-amber-700/35 bg-amber-500/15 text-amber-900 dark:text-amber-300"
-                        >
+                        <Badge variant="warning" className="gap-1">
                           <Wheat className="size-3" aria-hidden="true" />
                           {recipe.itemsCount} bahan
                         </Badge>
@@ -634,10 +585,7 @@ export function RecipesPageClient() {
                     <TableCell className="text-right tabular-nums">
                       {recipe.costCoverage === "UNAVAILABLE" ? (
                         <div className="flex flex-col items-end gap-0.5">
-                          <Badge
-                            variant="outline"
-                            className="border-amber-600/35 bg-amber-500/15 text-[10px] text-amber-900 dark:text-amber-300"
-                          >
+                          <Badge variant="warning" className="text-[10px]">
                             Harga bahan belum tersedia
                           </Badge>
                           <span className="text-[10px] text-muted-foreground">
@@ -654,15 +602,15 @@ export function RecipesPageClient() {
                             <span
                               className={
                                 recipe.estimatedMarginPerUnit >= 0
-                                  ? "text-emerald-700 dark:text-emerald-300"
-                                  : "text-destructive"
+                                  ? "text-success"
+                                  : "text-danger"
                               }
                             >
                               Margin {recipe.estimatedMarginPercent}%
                             </span>
                           </div>
                           {recipe.costCoverage === "PARTIAL" ? (
-                            <span className="mt-0.5 inline-block text-[10px] font-medium text-amber-800 dark:text-amber-300">
+                            <span className="mt-0.5 inline-block text-[10px] font-medium text-[#96651f]">
                               Parsial ({recipe.missingCostItemsCount ?? 0} bahan
                               tanpa harga)
                             </span>
@@ -673,19 +621,9 @@ export function RecipesPageClient() {
 
                     <TableCell>
                       {recipe.isActive ? (
-                        <Badge
-                          variant="outline"
-                          className="border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                        >
-                          Aktif
-                        </Badge>
+                        <Badge variant="success">Aktif</Badge>
                       ) : (
-                        <Badge
-                          variant="outline"
-                          className="text-muted-foreground"
-                        >
-                          Nonaktif
-                        </Badge>
+                        <Badge variant="muted">Nonaktif</Badge>
                       )}
                     </TableCell>
 
@@ -744,7 +682,7 @@ export function RecipesPageClient() {
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="size-8 text-destructive hover:text-destructive"
+                          className="size-8 text-danger hover:text-danger"
                           onClick={() => {
                             setDeleteTarget(recipe);
                             setDeleteError(null);
@@ -768,7 +706,7 @@ export function RecipesPageClient() {
             {recipes.map((recipe) => (
               <div
                 key={recipe.id}
-                className="rounded-xl border bg-card p-4 shadow-xs"
+                className="rounded-xl border border-border bg-card p-4 shadow-[var(--shadow-card)]"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -788,16 +726,9 @@ export function RecipesPageClient() {
                     </p>
                   </div>
                   {recipe.isActive ? (
-                    <Badge
-                      variant="outline"
-                      className="border-emerald-600/30 bg-emerald-500/10 text-emerald-700"
-                    >
-                      Aktif
-                    </Badge>
+                    <Badge variant="success">Aktif</Badge>
                   ) : (
-                    <Badge variant="outline" className="text-muted-foreground">
-                      Nonaktif
-                    </Badge>
+                    <Badge variant="muted">Nonaktif</Badge>
                   )}
                 </div>
 
@@ -815,7 +746,7 @@ export function RecipesPageClient() {
                       Estimasi HPP / Unit
                     </span>
                     {recipe.costCoverage === "UNAVAILABLE" ? (
-                      <p className="font-medium text-amber-800 dark:text-amber-300">
+                      <p className="font-medium text-[#96651f]">
                         Harga belum tersedia
                       </p>
                     ) : (
@@ -824,7 +755,7 @@ export function RecipesPageClient() {
                           {formatCurrency(recipe.estimatedUnitHpp)}
                         </p>
                         {recipe.costCoverage === "PARTIAL" ? (
-                          <span className="text-[10px] text-amber-800 dark:text-amber-300">
+                          <span className="text-[10px] text-[#96651f]">
                             Parsial ({recipe.missingCostItemsCount ?? 0} bahan
                             tanpa harga)
                           </span>
@@ -862,7 +793,7 @@ export function RecipesPageClient() {
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="h-7 px-2 text-xs text-destructive"
+                      className="h-7 px-2 text-xs text-danger"
                       onClick={() => {
                         setDeleteTarget(recipe);
                         setDeleteError(null);
@@ -879,7 +810,7 @@ export function RecipesPageClient() {
 
           {/* Pagination */}
           {meta && meta.totalPages > 1 ? (
-            <div className="flex items-center justify-between rounded-xl border bg-card px-4 py-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-xs shadow-[var(--shadow-card)]">
               <span className="text-muted-foreground">
                 Halaman {meta.page} dari {meta.totalPages} ({meta.total} resep)
               </span>

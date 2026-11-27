@@ -42,7 +42,8 @@ export function resolveApiBaseUrl() {
 
 /**
  * Mengubah path aset lokal backend (misalnya `/uploads/products/...`) menjadi URL
- * penuh terhadap origin API yang sama, sambil membiarkan URL http(s) atau data URL.
+ * penuh terhadap origin API yang sama, sambil mempertahankan aset statis
+ * frontend (`/products/...`), URL http(s), dan data URL apa adanya.
  */
 export function resolveAssetUrl(url?: string | null): string | null {
   if (!url) return null;
@@ -53,8 +54,12 @@ export function resolveAssetUrl(url?: string | null): string | null {
     return trimmed;
   }
 
-  const base = resolveApiBaseUrl().replace(/\/api(\/v\d+)?$/i, "");
   const normalizedPath = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+  if (normalizedPath.startsWith("/products/")) {
+    return normalizedPath;
+  }
+
+  const base = resolveApiBaseUrl().replace(/\/api(\/v\d+)?$/i, "");
   return `${base}${normalizedPath}`;
 }
 

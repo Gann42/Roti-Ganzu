@@ -21,6 +21,11 @@ import {
   X,
 } from "lucide-react";
 
+import { EmptyState } from "@/components/shared/empty-state";
+import { ErrorState } from "@/components/shared/error-state";
+import { FilterPanel } from "@/components/shared/filter-panel";
+import { PageHeader } from "@/components/shared/page-header";
+import { StatCard } from "@/components/shared/stat-card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -236,60 +241,45 @@ export function ProductionsPageClient() {
 
   return (
     <div className="space-y-5">
-      {/* Header */}
-      <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">
-            GANZU BAKERY · Dapur &amp; Produksi
-          </p>
-          <h2 className="mt-1 font-serif text-2xl font-bold tracking-tight sm:text-3xl">
-            Produksi Bakery
-          </h2>
-          <p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted-foreground">
-            Catat batch produksi produk jadi, kurangi stok bahan baku sesuai
-            resep aktif secara otomatis, dan simpan snapshot HPP produksi yang
-            permanen.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
-          <Button
-            variant="outline"
-            size="sm"
-            className="whitespace-nowrap"
-            asChild
-          >
-            <Link href="/dashboard/recipes">
-              <ChefHat aria-hidden="true" />
-              Kelola Resep
-            </Link>
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="whitespace-nowrap"
-            onClick={refresh}
-            disabled={loading}
-          >
-            {loading ? (
-              <LoaderCircle className="animate-spin" aria-hidden="true" />
-            ) : (
-              <RefreshCw aria-hidden="true" />
-            )}
-            Muat Ulang
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            className="whitespace-nowrap"
-            onClick={openCreateDialog}
-          >
-            <Plus aria-hidden="true" />
-            Catat Produksi
-          </Button>
-        </div>
-      </header>
+      <PageHeader
+        title="Produksi Bakery"
+        eyebrow="Dapur & Produksi"
+        description="Catat batch produksi produk jadi, kurangi stok bahan baku sesuai resep aktif secara otomatis, dan simpan snapshot HPP produksi yang permanen."
+        actions={
+          <>
+            <Button variant="outline" size="sm" className="whitespace-nowrap" asChild>
+              <Link href="/dashboard/recipes">
+                <ChefHat aria-hidden="true" />
+                Kelola Resep
+              </Link>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="whitespace-nowrap"
+              onClick={refresh}
+              disabled={loading}
+            >
+              {loading ? (
+                <LoaderCircle className="animate-spin" aria-hidden="true" />
+              ) : (
+                <RefreshCw aria-hidden="true" />
+              )}
+              Muat Ulang
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              className="whitespace-nowrap"
+              onClick={openCreateDialog}
+            >
+              <Plus aria-hidden="true" />
+              Catat Produksi
+            </Button>
+          </>
+        }
+      />
 
       {meta?.bakeryDatabaseReady === false ? (
         <Alert>
@@ -302,61 +292,34 @@ export function ProductionsPageClient() {
         </Alert>
       ) : null}
 
-      {/* Summary KPI Cards */}
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <Flame className="size-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">Total Produksi</p>
-            <p className="text-lg font-semibold leading-tight tabular-nums">
-              {formatNumber(summary.totalProductions)}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-amber-500/15 text-amber-800 dark:text-amber-300">
-            <Layers className="size-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">Total Batch</p>
-            <p className="text-lg font-semibold leading-tight tabular-nums">
-              {formatNumber(summary.totalBatches)}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-            <Croissant className="size-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">Unit Diproduksi</p>
-            <p className="text-lg font-semibold leading-tight tabular-nums">
-              {formatNumber(summary.totalUnitsProduced)}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-secondary text-primary">
-            <Wallet className="size-4" aria-hidden="true" />
-          </span>
-          <div className="min-w-0">
-            <p className="text-[11px] text-muted-foreground">
-              Total Biaya Bahan
-            </p>
-            <p className="truncate text-lg font-semibold leading-tight tabular-nums">
-              {formatCurrency(summary.totalProductionCost)}
-            </p>
-          </div>
-        </div>
+        <StatCard
+          label="Total Produksi"
+          value={formatNumber(summary.totalProductions)}
+          icon={Flame}
+          tone="brand"
+        />
+        <StatCard
+          label="Total Batch"
+          value={formatNumber(summary.totalBatches)}
+          icon={Layers}
+          tone="warning"
+        />
+        <StatCard
+          label="Unit Diproduksi"
+          value={formatNumber(summary.totalUnitsProduced)}
+          icon={Croissant}
+          tone="success"
+        />
+        <StatCard
+          label="Total Biaya Bahan"
+          value={formatCurrency(summary.totalProductionCost)}
+          icon={Wallet}
+          tone="neutral"
+        />
       </section>
 
-      {/* Filter Bar (Spacious 2-row responsive grid, zero clipping) */}
-      <div className="rounded-xl border bg-card p-4 shadow-xs">
+      <FilterPanel>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-12">
           <div className="space-y-1.5 sm:col-span-2 lg:col-span-6">
             <Label
@@ -462,19 +425,14 @@ export function ProductionsPageClient() {
             </Button>
           </div>
         </div>
-      </div>
+      </FilterPanel>
 
-      {/* Error State */}
       {error ? (
-        <Alert variant="destructive">
-          <AlertTitle>Gagal memuat riwayat produksi</AlertTitle>
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-            <span>{error}</span>
-            <Button type="button" variant="outline" size="sm" onClick={refresh}>
-              Coba Lagi
-            </Button>
-          </AlertDescription>
-        </Alert>
+        <ErrorState
+          title="Gagal memuat riwayat produksi"
+          description={error}
+          onRetry={refresh}
+        />
       ) : null}
 
       {/* Content */}
@@ -485,36 +443,31 @@ export function ProductionsPageClient() {
           <Skeleton className="h-16 w-full rounded-xl" />
         </div>
       ) : productions.length === 0 ? (
-        <div className="rounded-xl border border-dashed bg-card px-6 py-14 text-center">
-          <span className="mx-auto flex size-12 items-center justify-center rounded-full bg-secondary text-primary">
-            <Flame className="size-5" aria-hidden="true" />
-          </span>
-          <h3 className="mt-3 text-sm font-semibold">
-            {hasFilters
+        <EmptyState
+          icon={Flame}
+          title={
+            hasFilters
               ? "Tidak ada riwayat produksi yang cocok"
-              : "Belum ada transaksi produksi"}
-          </h3>
-          <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-muted-foreground">
-            {hasFilters
+              : "Belum ada transaksi produksi"
+          }
+          description={
+            hasFilters
               ? "Ubah filter tanggal atau kata kunci untuk menampilkan seluruh riwayat produksi."
-              : "Mulai catat batch produksi pertama untuk mengurangi stok bahan baku secara otomatis dan menambah stok produk jadi."}
-          </p>
-          {!hasFilters ? (
-            <Button
-              type="button"
-              size="sm"
-              className="mt-4"
-              onClick={openCreateDialog}
-            >
-              <Plus aria-hidden="true" />
-              Catat Produksi Pertama
-            </Button>
-          ) : null}
-        </div>
+              : "Mulai catat batch produksi pertama untuk mengurangi stok bahan baku secara otomatis dan menambah stok produk jadi."
+          }
+          action={
+            !hasFilters ? (
+              <Button type="button" size="sm" onClick={openCreateDialog}>
+                <Plus aria-hidden="true" />
+                Catat Produksi Pertama
+              </Button>
+            ) : null
+          }
+        />
       ) : (
         <>
           {/* Desktop Table */}
-          <div className="hidden overflow-x-auto rounded-xl border bg-card shadow-xs lg:block">
+          <div className="hidden overflow-x-auto rounded-xl border border-border bg-card shadow-[var(--shadow-card)] lg:block">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -558,7 +511,7 @@ export function ProductionsPageClient() {
                         </div>
                         <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
                           <Wheat
-                            className="size-3 text-amber-700"
+                            className="size-3 text-[#96651f]"
                             aria-hidden="true"
                           />
                           {rec.ingredientsCount} bahan baku
@@ -575,17 +528,11 @@ export function ProductionsPageClient() {
                         {formatNumber(rec.yieldPerBatch)}
                       </span>
                       {rec.addToFinishedStock ? (
-                        <Badge
-                          variant="outline"
-                          className="mt-0.5 border-emerald-600/30 bg-emerald-500/10 text-[10px] text-emerald-700 dark:text-emerald-300"
-                        >
+                        <Badge variant="success" className="mt-0.5 text-[10px]">
                           +Stok Jadi
                         </Badge>
                       ) : (
-                        <Badge
-                          variant="outline"
-                          className="mt-0.5 text-[10px] text-muted-foreground"
-                        >
+                        <Badge variant="muted" className="mt-0.5 text-[10px]">
                           Tanpa +Stok
                         </Badge>
                       )}
@@ -634,7 +581,7 @@ export function ProductionsPageClient() {
             {productions.map((rec) => (
               <div
                 key={rec.id}
-                className="rounded-xl border bg-card p-4 shadow-xs"
+                className="rounded-xl border border-border bg-card p-4 shadow-[var(--shadow-card)]"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -649,12 +596,8 @@ export function ProductionsPageClient() {
                     </p>
                   </div>
                   <Badge
-                    variant="outline"
-                    className={
-                      rec.addToFinishedStock
-                        ? "border-emerald-600/30 bg-emerald-500/10 text-[10px] text-emerald-700"
-                        : "text-[10px] text-muted-foreground"
-                    }
+                    variant={rec.addToFinishedStock ? "success" : "muted"}
+                    className="text-[10px]"
                   >
                     {rec.addToFinishedStock ? "+Stok Jadi" : "Tanpa +Stok"}
                   </Badge>
@@ -706,7 +649,7 @@ export function ProductionsPageClient() {
 
           {/* Pagination */}
           {meta && meta.totalPages > 1 ? (
-            <div className="flex items-center justify-between rounded-xl border bg-card px-4 py-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-xs shadow-[var(--shadow-card)]">
               <span className="text-muted-foreground">
                 Halaman {meta.page} dari {meta.totalPages} ({meta.total}{" "}
                 produksi)

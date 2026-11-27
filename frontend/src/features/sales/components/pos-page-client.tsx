@@ -19,6 +19,8 @@ import {
   X,
 } from "lucide-react";
 
+import { EmptyState } from "@/components/shared/empty-state";
+import { PageHeader } from "@/components/shared/page-header";
 import { ProductImage } from "@/components/shared/product-image";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -1009,56 +1011,51 @@ export function PosPageClient() {
 
   return (
     <div className="space-y-4">
-      {/* Header */}
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">
-            GANZU BAKERY · Point of Sale
-          </p>
-          <h2 className="mt-0.5 font-serif text-2xl font-bold tracking-tight sm:text-3xl">
-            POS Kasir
-          </h2>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {isAdmin ? (
+      <PageHeader
+        title="POS Kasir"
+        eyebrow="GANZU BAKERY · Point of Sale"
+        description="Pilih produk, atur jumlah, lalu selesaikan pembayaran. Alur transaksi dibuat ringkas agar kasir tetap cepat."
+        actions={
+          <>
+            {isAdmin ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setStoreSettingsOpen(true)}
+              >
+                <Store aria-hidden="true" />
+                Identitas Toko
+              </Button>
+            ) : null}
+            {completedSale ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setReceiptOpen(true)}
+              >
+                <CheckCircle2 className="text-success" aria-hidden="true" />
+                Struk Terakhir
+              </Button>
+            ) : null}
             <Button
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => setStoreSettingsOpen(true)}
+              onClick={refreshCatalog}
+              disabled={loading}
             >
-              <Store aria-hidden="true" />
-              Identitas Toko
+              {loading ? (
+                <LoaderCircle className="animate-spin" aria-hidden="true" />
+              ) : (
+                <RefreshCw aria-hidden="true" />
+              )}
+              Segarkan
             </Button>
-          ) : null}
-          {completedSale ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setReceiptOpen(true)}
-            >
-              <CheckCircle2 className="text-emerald-600" aria-hidden="true" />
-              Struk Terakhir ({completedSale.invoiceNumber})
-            </Button>
-          ) : null}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={refreshCatalog}
-            disabled={loading}
-          >
-            {loading ? (
-              <LoaderCircle className="animate-spin" aria-hidden="true" />
-            ) : (
-              <RefreshCw aria-hidden="true" />
-            )}
-            Segarkan Katalog
-          </Button>
-        </div>
-      </header>
+          </>
+        }
+      />
 
       {loadError ? (
         <Alert variant="destructive">
@@ -1068,12 +1065,12 @@ export function PosPageClient() {
       ) : null}
 
       {/* Main 2-Column POS Layout */}
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.45fr)_400px]">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
         {/* LEFT: Katalog Produk Grid */}
-        <section className="space-y-4">
-          {/* Search & Category Pills — ditempatkan tepat di bawah sticky header (h-16 / 64px) agar tidak pernah tertutup */}
-          <div className="sticky top-16 z-10 -mx-1 scroll-mt-24 bg-background/95 px-1 pt-2 pb-2 backdrop-blur-xs">
-            <div className="space-y-3 rounded-xl border bg-card p-4 shadow-xs">
+        <section className="min-w-0 space-y-4">
+          {/* Search & kategori — menempel di bawah topbar 72px */}
+          <div className="sticky top-[72px] z-10 scroll-mt-24 bg-background/95 py-2 backdrop-blur-sm">
+            <div className="space-y-3 rounded-xl border border-border bg-card p-3 shadow-[var(--shadow-card)]">
               <div className="relative">
                 <Search
                   className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
@@ -1085,31 +1082,34 @@ export function PosPageClient() {
                   onChange={(e) => setSearch(e.target.value)}
                   onKeyDown={handleSearchKeyDown}
                   placeholder="Cari nama produk, SKU, atau scan barcode lalu tekan Enter..."
-                  className="pl-9 pr-9"
+                  className="h-10 pl-9 pr-9"
                 />
                 {search ? (
                   <button
                     type="button"
                     onClick={() => setSearch("")}
                     aria-label="Hapus pencarian"
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
                   >
                     <X className="size-4" aria-hidden="true" />
                   </button>
                 ) : null}
               </div>
 
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex gap-1.5 overflow-x-auto pb-0.5">
                 <button
                   type="button"
                   onClick={() => setSelectedCategory("")}
-                  className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+                  className={`shrink-0 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                     selectedCategory === ""
-                      ? "bg-primary text-primary-foreground shadow-xs"
-                      : "border bg-secondary/50 text-foreground hover:bg-secondary"
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground"
                   }`}
                 >
-                  Semua ({products.length})
+                  Semua
+                  <span className="ml-1.5 opacity-70 tabular-nums">
+                    {products.length}
+                  </span>
                 </button>
                 {categories.map((cat) => {
                   const active = selectedCategory === cat.id;
@@ -1118,10 +1118,10 @@ export function PosPageClient() {
                       key={cat.id}
                       type="button"
                       onClick={() => setSelectedCategory(cat.id)}
-                      className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+                      className={`shrink-0 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                         active
-                          ? "bg-primary text-primary-foreground shadow-xs"
-                          : "border bg-secondary/50 text-foreground hover:bg-secondary"
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground"
                       }`}
                     >
                       {cat.name}
@@ -1136,22 +1136,15 @@ export function PosPageClient() {
           {loading ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {Array.from({ length: 6 }).map((_, idx) => (
-                <Skeleton key={idx} className="h-52 rounded-xl" />
+                <Skeleton key={idx} className="h-[224px] rounded-lg" />
               ))}
             </div>
           ) : filteredProducts.length === 0 ? (
-            <div className="rounded-xl border border-dashed bg-card px-6 py-16 text-center">
-              <Croissant
-                className="mx-auto size-8 text-muted-foreground/60"
-                aria-hidden="true"
-              />
-              <p className="mt-2.5 text-sm font-semibold">
-                Produk tidak ditemukan
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Coba kata kunci lain atau pilih kategori &ldquo;Semua&rdquo;.
-              </p>
-            </div>
+            <EmptyState
+              icon={Croissant}
+              title="Produk tidak ditemukan"
+              description="Coba kata kunci lain atau pilih kategori Semua."
+            />
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {filteredProducts.map((product) => {
@@ -1164,32 +1157,30 @@ export function PosPageClient() {
                     type="button"
                     disabled={isOutOfStock}
                     onClick={() => handleAddToCart(product)}
-                    className={`group relative flex flex-col overflow-hidden rounded-xl border bg-card text-left shadow-xs transition-all ${
+                    className={`group relative flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-left transition-all duration-150 ${
                       isOutOfStock
                         ? "cursor-not-allowed opacity-60 grayscale-[35%]"
                         : inCartQty > 0
-                          ? "border-primary ring-1 ring-primary/30 hover:shadow-md"
-                          : "hover:border-primary/50 hover:shadow-md"
+                          ? "border-primary/75 ring-1 ring-primary/25 shadow-[var(--shadow-card)]"
+                          : "border-border hover:border-primary/45 hover:shadow-[var(--shadow-card)]"
                     }`}
                   >
-                    {/* Foto produk masing-masing / placeholder kategori yang rapi */}
-                    <div className="relative flex h-28 w-full items-center justify-center overflow-hidden bg-secondary/60">
+                    <div className="relative aspect-[4/3] w-full overflow-hidden border-b border-border/70 bg-muted/30">
                       <ProductImage
                         imageUrl={product.imageUrl}
                         name={product.name}
                         categoryName={product.category.name}
                         variant="card"
-                        className="transition-transform duration-300 group-hover:scale-105"
+                        className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                       />
 
-                      {/* Stock Badge */}
                       <span
-                        className={`absolute right-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-semibold shadow-xs tabular-nums ${
+                        className={`absolute right-2 top-2 rounded-md px-2 py-0.5 text-[10px] font-semibold shadow-xs tabular-nums ${
                           isOutOfStock
-                            ? "bg-destructive text-white"
+                            ? "bg-danger text-white"
                             : product.isLowStock
-                              ? "bg-amber-600 text-white"
-                              : "bg-card/90 text-foreground"
+                              ? "bg-warning text-white"
+                              : "bg-card/95 text-foreground ring-1 ring-border/80 backdrop-blur-[2px]"
                         }`}
                       >
                         {isOutOfStock
@@ -1197,40 +1188,41 @@ export function PosPageClient() {
                           : `Stok ${formatNumber(product.stock)}`}
                       </span>
 
-                      {/* In-Cart Count Pill */}
                       {inCartQty > 0 ? (
-                        <span className="absolute left-2 top-2 flex size-6 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground shadow-sm tabular-nums">
+                        <span className="absolute left-2 top-2 flex h-6 min-w-6 items-center justify-center rounded-md bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground shadow-sm tabular-nums">
                           {inCartQty}
                         </span>
                       ) : null}
                     </div>
 
-                    {/* Product Info */}
-                    <div className="flex flex-1 flex-col justify-between p-3">
+                    <div className="flex flex-1 flex-col justify-between p-2.5 sm:p-3">
                       <div>
-                        <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-                          {product.category.name}
-                        </p>
-                        <p className="mt-0.5 line-clamp-2 text-xs font-semibold leading-snug text-foreground sm:text-sm">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="truncate text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                            {product.category.name}
+                          </p>
+                          <p className="shrink-0 font-mono text-[10px] text-muted-foreground/90">
+                            {product.sku}
+                          </p>
+                        </div>
+                        <p className="mt-1 line-clamp-2 text-[13px] font-semibold leading-snug text-foreground">
                           {product.name}
-                        </p>
-                        <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-                          {product.sku}
                         </p>
                       </div>
 
-                      <div className="mt-2.5 flex items-center justify-between gap-1 border-t pt-2">
-                        <span className="text-sm font-bold text-primary tabular-nums">
+                      <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border/70 pt-2">
+                        <span className="text-[14px] font-semibold text-foreground tabular-nums">
                           {formatCurrency(product.sellingPrice)}
                         </span>
                         <span
-                          className={`inline-flex size-6 items-center justify-center rounded-md ${
+                          className={`inline-flex h-7 w-7 shrink-0 items-center justify-center gap-1 rounded-md text-[11px] font-semibold transition-colors sm:w-auto sm:px-2 ${
                             isOutOfStock
                               ? "bg-muted text-muted-foreground"
-                              : "bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground"
+                              : "bg-primary/[0.08] text-primary group-hover:bg-primary group-hover:text-primary-foreground"
                           }`}
                         >
                           <Plus className="size-3.5" aria-hidden="true" />
+                          <span className="hidden sm:inline">Tambah</span>
                         </span>
                       </div>
                     </div>
@@ -1242,20 +1234,20 @@ export function PosPageClient() {
         </section>
 
         {/* RIGHT: Keranjang Belanja & Panel Pembayaran */}
-        <aside className="xl:sticky xl:top-20 xl:self-start">
+        <aside className="xl:sticky xl:top-[88px] xl:self-start">
           <form
             onSubmit={handleCheckout}
             noValidate
-            className="flex flex-col overflow-hidden rounded-2xl border bg-card shadow-sm"
+            className="flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-[var(--shadow-card)]"
           >
             {/* Cart Header */}
-            <div className="flex items-center justify-between border-b bg-secondary/45 px-4 py-3.5">
+            <div className="flex items-center justify-between border-b border-border px-4 py-3">
               <div className="flex items-center gap-2">
-                <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+                <span className="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
                   <ShoppingCart className="size-4" aria-hidden="true" />
                 </span>
                 <div>
-                  <h3 className="text-sm font-semibold">Keranjang Belanja</h3>
+                  <h3 className="text-[13px] font-semibold">Keranjang Belanja</h3>
                   <p className="text-[11px] text-muted-foreground tabular-nums">
                     {formatNumber(totalItemsCount)} item · {cart.length} produk
                   </p>
@@ -1276,88 +1268,93 @@ export function PosPageClient() {
             </div>
 
             {/* Cart Items */}
-            <div className="max-h-72 space-y-2 overflow-y-auto p-4">
+            <div className="max-h-[38vh] overflow-y-auto px-4">
               {cart.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-8 text-center">
-                  <ShoppingBag
-                    className="size-8 text-muted-foreground/45"
-                    aria-hidden="true"
-                  />
-                  <p className="mt-2 text-xs font-medium text-muted-foreground">
+                <div className="flex flex-col items-center justify-center py-9 text-center">
+                  <span className="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                    <ShoppingBag className="size-4" aria-hidden="true" />
+                  </span>
+                  <p className="mt-2.5 text-xs font-medium text-foreground">
                     Keranjang masih kosong
                   </p>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground/80">
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
                     Klik produk di samping untuk mulai transaksi.
                   </p>
                 </div>
               ) : (
-                cart.map((line) => (
-                  <div
-                    key={line.product.id}
-                    className="flex items-center justify-between gap-2.5 rounded-xl border bg-background/60 p-2.5"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-semibold text-foreground">
-                        {line.product.name}
-                      </p>
-                      <p className="text-[11px] text-muted-foreground tabular-nums">
-                        {formatCurrency(line.product.sellingPrice)} ×{" "}
-                        {line.quantity} ={" "}
-                        <strong className="text-foreground">
-                          {formatCurrency(
-                            line.product.sellingPrice * line.quantity,
-                          )}
-                        </strong>
-                      </p>
-                    </div>
+                <div className="divide-y divide-border">
+                  {cart.map((line) => (
+                    <div
+                      key={line.product.id}
+                      className="flex items-center justify-between gap-2.5 py-3"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-semibold text-foreground">
+                          {line.product.name}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
+                          {formatCurrency(line.product.sellingPrice)} ×{" "}
+                          {line.quantity} ={" "}
+                          <strong className="text-foreground">
+                            {formatCurrency(
+                              line.product.sellingPrice * line.quantity,
+                            )}
+                          </strong>
+                        </p>
+                      </div>
 
-                    <div className="flex items-center gap-1">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="icon"
-                        className="size-7"
-                        disabled={submitting}
-                        onClick={() => handleUpdateQuantity(line.product.id, -1)}
-                        aria-label={`Kurangi ${line.product.name}`}
-                      >
-                        <Minus className="size-3" aria-hidden="true" />
-                      </Button>
-                      <span className="w-7 text-center text-xs font-semibold tabular-nums">
-                        {line.quantity}
-                      </span>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="icon"
-                        className="size-7"
-                        disabled={
-                          submitting || line.quantity >= line.product.stock
-                        }
-                        onClick={() => handleUpdateQuantity(line.product.id, 1)}
-                        aria-label={`Tambah ${line.product.name}`}
-                      >
-                        <Plus className="size-3" aria-hidden="true" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="size-7 text-destructive hover:text-destructive"
-                        disabled={submitting}
-                        onClick={() => handleRemoveItem(line.product.id)}
-                        aria-label={`Hapus ${line.product.name}`}
-                      >
-                        <Trash2 className="size-3.5" aria-hidden="true" />
-                      </Button>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon-sm"
+                          className="size-7"
+                          disabled={submitting}
+                          onClick={() =>
+                            handleUpdateQuantity(line.product.id, -1)
+                          }
+                          aria-label={`Kurangi ${line.product.name}`}
+                        >
+                          <Minus className="size-3" aria-hidden="true" />
+                        </Button>
+                        <span className="w-6 text-center text-xs font-semibold tabular-nums">
+                          {line.quantity}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon-sm"
+                          className="size-7"
+                          disabled={
+                            submitting || line.quantity >= line.product.stock
+                          }
+                          onClick={() =>
+                            handleUpdateQuantity(line.product.id, 1)
+                          }
+                          aria-label={`Tambah ${line.product.name}`}
+                        >
+                          <Plus className="size-3" aria-hidden="true" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          className="size-7 text-muted-foreground hover:text-danger"
+                          disabled={submitting}
+                          onClick={() => handleRemoveItem(line.product.id)}
+                          aria-label={`Hapus ${line.product.name}`}
+                        >
+                          <Trash2 className="size-3.5" aria-hidden="true" />
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                ))
+                  ))}
+                </div>
               )}
             </div>
 
             {/* Ringkasan & Pembayaran */}
-            <div className="space-y-3.5 border-t bg-secondary/20 p-4">
+            <div className="space-y-3.5 border-t border-border bg-muted/25 p-4">
               {/* Pelanggan & Diskon */}
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="space-y-1">
@@ -1422,7 +1419,7 @@ export function PosPageClient() {
                   <span>{formatCurrency(subtotal)}</span>
                 </div>
                 {parsedDiscount > 0 ? (
-                  <div className="flex justify-between text-emerald-700 dark:text-emerald-300">
+                  <div className="flex justify-between text-success">
                     <span>Diskon</span>
                     <span>-{formatCurrency(parsedDiscount)}</span>
                   </div>
@@ -1457,7 +1454,7 @@ export function PosPageClient() {
                         }`}
                       >
                         <Icon className="size-4" aria-hidden="true" />
-                        <span>{opt.label}</span>
+                        <span>{opt.shortLabel}</span>
                       </button>
                     );
                   })}
@@ -1517,8 +1514,8 @@ export function PosPageClient() {
                     <div
                       className={`flex items-center justify-between rounded-lg px-3 py-2 text-xs font-semibold tabular-nums ${
                         cashChange < 0
-                          ? "bg-destructive/10 text-destructive"
-                          : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                          ? "bg-danger/10 text-danger"
+                          : "bg-success/10 text-success"
                       }`}
                     >
                       <span>
@@ -1549,12 +1546,12 @@ export function PosPageClient() {
                           digital).
                         </p>
                         {midtransConfig && !midtransConfig.enabled ? (
-                          <p className="mt-2 rounded-lg border border-amber-600/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-900 dark:text-amber-200">
+                          <p className="mt-2 rounded-lg border border-warning/25 bg-warning/10 px-2.5 py-1.5 text-[11px] leading-4 text-[#8a5f24]">
                             Kunci Midtrans belum aktif di server. Gunakan opsi
                             transfer manual di bawah.
                           </p>
                         ) : snapScriptError ? (
-                          <p className="mt-2 rounded-lg border border-amber-600/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-900 dark:text-amber-200">
+                          <p className="mt-2 rounded-lg border border-warning/25 bg-warning/10 px-2.5 py-1.5 text-[11px] leading-4 text-[#8a5f24]">
                             Popup Snap diblokir browser/jaringan; saat bayar,
                             halaman Midtrans akan dibuka di tab baru.
                           </p>
@@ -1563,12 +1560,12 @@ export function PosPageClient() {
 
                       {/* Pending Midtrans State Card */}
                       {pendingMidtrans ? (
-                        <div className="space-y-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs">
+                        <div className="space-y-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-amber-900 dark:text-amber-200">
+                            <span className="font-semibold text-[#8a5f24]">
                               Menunggu Pembayaran
                             </span>
-                            <span className="font-mono text-[11px] text-amber-800 dark:text-amber-300">
+                            <span className="font-mono text-[11px] text-[#8a5f24]/80">
                               {pendingMidtrans.orderId}
                             </span>
                           </div>

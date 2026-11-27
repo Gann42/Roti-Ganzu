@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  CircleAlert,
   Croissant,
   KeyRound,
   LoaderCircle,
@@ -12,15 +13,8 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { useAuth } from "@/features/auth";
 import { ApiClientError, resolveApiBaseUrl } from "@/lib/api-client";
 import type { ApiFailure } from "@/types/api";
@@ -84,103 +78,115 @@ export function LoginForm() {
   const busyLabel = submitting ? "Memproses..." : "Memeriksa sesi...";
 
   return (
-    <Card className="w-full max-w-md border-border/80 shadow-md">
-      <CardHeader className="gap-2">
-        <div className="mb-1 flex size-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm">
-          <Croissant className="size-6" aria-hidden="true" />
+    <div className="w-full max-w-[400px]">
+      <div className="mb-8 flex items-center gap-2.5 lg:hidden">
+        <span className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+          <Croissant className="size-[18px]" aria-hidden="true" />
+        </span>
+        <div className="leading-none">
+          <p className="font-serif text-[15px] font-semibold tracking-tight text-foreground">
+            GANZU BAKERY
+          </p>
+          <p className="mt-1 text-[9px] font-medium uppercase tracking-[0.2em] text-muted-foreground">
+            Bakery POS
+          </p>
         </div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+      </div>
+
+      <div>
+        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
           GANZU BAKERY · Point of Sale
         </p>
-        <CardTitle className="font-serif text-2xl">
-          Masuk ke GANZU BAKERY
-        </CardTitle>
-        <CardDescription>
+        <h1 className="mt-2 text-2xl font-semibold tracking-[-0.02em] text-foreground">
+          Masuk ke akun Anda
+        </h1>
+        <p className="mt-1.5 text-[13px] leading-6 text-muted-foreground">
           Gunakan akun Admin atau Kasir yang terdaftar untuk membuka kasir dan
           panel pengelolaan toko.
-        </CardDescription>
-      </CardHeader>
+        </p>
+      </div>
 
-      <form action="/login" method="get" onSubmit={handleSubmit} noValidate>
-        <CardContent className="space-y-4">
-          <div className="space-y-2">
-            <label htmlFor="email" className="text-sm font-medium">
-              Email
-            </label>
-            <div className="relative">
-              <Mail
-                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <Input
-                id="email"
-                type="email"
-                autoComplete="email"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                placeholder="admin@ganzubakery.local"
-                className="pl-9"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                required
-              />
-            </div>
+      <form onSubmit={handleSubmit} noValidate className="mt-7 space-y-4">
+        <div className="space-y-1.5">
+          <Label htmlFor="email">Email</Label>
+          <div className="relative">
+            <Mail
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              id="email"
+              type="email"
+              autoComplete="email"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder="admin@ganzubakery.local"
+              className="h-11 pl-9"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              required
+            />
           </div>
+        </div>
 
-          <div className="space-y-2">
-            <label htmlFor="password" className="text-sm font-medium">
-              Password
-            </label>
-            <div className="relative">
-              <KeyRound
-                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <Input
-                id="password"
-                type="password"
-                autoComplete="current-password"
-                placeholder="Masukkan password"
-                className="pl-9"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                required
-              />
-            </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="password">Password</Label>
+          <div className="relative">
+            <KeyRound
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              id="password"
+              type="password"
+              autoComplete="current-password"
+              placeholder="Masukkan password"
+              className="h-11 pl-9"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+            />
           </div>
+        </div>
 
-          {error ? (
-            <p
-              role="alert"
-              className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-            >
-              {error}
-            </p>
-          ) : null}
-        </CardContent>
+        {error ? (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-lg border border-danger/25 bg-danger/[0.06] px-3.5 py-3 text-[13px] leading-5 text-[#8f352c]"
+          >
+            <CircleAlert
+              className="mt-0.5 size-4 shrink-0 text-danger"
+              aria-hidden="true"
+            />
+            <span>{error}</span>
+          </div>
+        ) : null}
 
-        <CardFooter className="mt-6 flex-col gap-3">
-          <Button type="submit" className="w-full" disabled={busy}>
-            {busy ? (
-              <LoaderCircle className="animate-spin" aria-hidden="true" />
-            ) : (
-              <LogIn aria-hidden="true" />
-            )}
-            {busy ? busyLabel : "Masuk ke POS"}
-          </Button>
-          <p className="text-center text-xs leading-5 text-muted-foreground">
-            Sesi aman tersimpan pada cookie HTTP-only. Kembali ke{" "}
-            <Link
-              href="/"
-              className="underline underline-offset-4 hover:text-foreground"
-            >
-              beranda GANZU BAKERY
-            </Link>
-            .
-          </p>
-        </CardFooter>
+        <Button
+          type="submit"
+          className="h-10 w-full"
+          disabled={busy}
+        >
+          {busy ? (
+            <LoaderCircle className="animate-spin" aria-hidden="true" />
+          ) : (
+            <LogIn aria-hidden="true" />
+          )}
+          {busy ? busyLabel : "Masuk ke POS"}
+        </Button>
       </form>
-    </Card>
+
+      <p className="mt-6 text-center text-[11px] leading-5 text-muted-foreground">
+        Sesi aman tersimpan pada cookie HTTP-only. Kembali ke{" "}
+        <Link
+          href="/"
+          className="font-medium text-primary underline-offset-4 hover:underline"
+        >
+          beranda GANZU BAKERY
+        </Link>
+        .
+      </p>
+    </div>
   );
 }

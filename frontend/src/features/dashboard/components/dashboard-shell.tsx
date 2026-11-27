@@ -7,6 +7,7 @@ import {
   BarChart3,
   Boxes,
   ChefHat,
+  ChevronRight,
   ClipboardList,
   Croissant,
   Flame,
@@ -17,7 +18,6 @@ import {
   Menu,
   Receipt,
   ShoppingBag,
-  Sparkles,
   Tags,
   Truck,
   Users,
@@ -98,15 +98,18 @@ const managementNavigation: NavigationItem[] = [
     adminOnly: true,
   },
   {
-    label: "Laporan Penjualan",
-    href: "/dashboard/reports",
-    icon: BarChart3,
-  },
-  {
     label: "Manajemen Pengguna",
     href: "/dashboard/users",
     icon: Users,
     adminOnly: true,
+  },
+];
+
+const analysisNavigation: NavigationItem[] = [
+  {
+    label: "Laporan Penjualan",
+    href: "/dashboard/reports",
+    icon: BarChart3,
   },
   {
     label: "Log Aktivitas",
@@ -136,25 +139,33 @@ function isLegacyHotelPath(pathname: string): boolean {
 }
 
 const roleLabels = {
-  ADMIN: "Admin",
+  ADMIN: "Administrator",
   CASHIER: "Kasir",
 } as const;
 
-function pageTitle(pathname: string) {
-  if (pathname === "/dashboard") return "Ringkasan Toko";
-  if (pathname === "/dashboard/pos") return "POS Kasir";
-  if (pathname === "/dashboard/products") return "Manajemen Produk";
-  if (pathname === "/dashboard/categories") return "Kategori Produk";
-  if (pathname === "/dashboard/inventory") return "Manajemen Stok";
-  if (pathname === "/dashboard/recipes") return "Resep Produk";
-  if (pathname === "/dashboard/productions") return "Produksi Bakery";
-  if (pathname === "/dashboard/purchases") return "Pembelian & Penerimaan";
-  if (pathname === "/dashboard/suppliers") return "Manajemen Supplier";
-  if (pathname === "/dashboard/transactions") return "Transaksi & Pembayaran";
-  if (pathname === "/dashboard/reports") return "Laporan Penjualan";
-  if (pathname === "/dashboard/users") return "Manajemen Pengguna";
-  if (pathname === "/dashboard/activity-logs") return "Log Aktivitas Sistem";
-  return "Dashboard GANZU BAKERY";
+const pageMeta: Record<string, { title: string; group: string }> = {
+  "/dashboard": { title: "Ringkasan Toko", group: "Operasional" },
+  "/dashboard/pos": { title: "POS Kasir", group: "Operasional" },
+  "/dashboard/products": { title: "Produk", group: "Operasional" },
+  "/dashboard/categories": { title: "Kategori", group: "Operasional" },
+  "/dashboard/inventory": { title: "Stok", group: "Operasional" },
+  "/dashboard/transactions": { title: "Transaksi", group: "Operasional" },
+  "/dashboard/recipes": { title: "Resep Produk", group: "Manajemen" },
+  "/dashboard/productions": { title: "Produksi", group: "Manajemen" },
+  "/dashboard/purchases": { title: "Pembelian", group: "Manajemen" },
+  "/dashboard/suppliers": { title: "Supplier", group: "Manajemen" },
+  "/dashboard/users": { title: "Manajemen Pengguna", group: "Manajemen" },
+  "/dashboard/reports": { title: "Laporan Penjualan", group: "Analisis" },
+  "/dashboard/activity-logs": { title: "Log Aktivitas", group: "Analisis" },
+};
+
+function getPageMeta(pathname: string) {
+  return (
+    pageMeta[pathname] ?? {
+      title: "Dashboard GANZU BAKERY",
+      group: "Operasional",
+    }
+  );
 }
 
 function initials(name: string) {
@@ -166,7 +177,88 @@ function initials(name: string) {
     .join("");
 }
 
-function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
+function NavSection({
+  label,
+  items,
+  pathname,
+  onNavigate,
+}: {
+  label: string;
+  items: NavigationItem[];
+  pathname: string;
+  onNavigate?: () => void;
+}) {
+  if (items.length === 0) return null;
+
+  return (
+    <div className="space-y-0.5">
+      <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.15em] text-white/40">
+        {label}
+      </p>
+      {items.map((item) => {
+        if (item.upcomingStage) {
+          return (
+            <div
+              key={item.href}
+              aria-disabled="true"
+              className="flex cursor-not-allowed items-center gap-2.5 rounded-md px-3 py-2 text-[13px] font-medium text-sidebar-foreground/35"
+            >
+              <item.icon className="size-4 shrink-0" aria-hidden="true" />
+              <span className="flex-1 truncate">{item.label}</span>
+              <span className="rounded border border-white/10 px-1.5 py-0.5 text-[9px] uppercase tracking-wide">
+                {item.upcomingStage}
+              </span>
+            </div>
+          );
+        }
+
+        const active = item.exact
+          ? pathname === item.href
+          : pathname.startsWith(item.href);
+
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            onClick={onNavigate}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "group relative flex items-center gap-2.5 rounded-md px-3 py-2 text-[13px] font-medium transition-colors duration-150",
+              active
+                ? "bg-white/[0.08] text-sidebar-foreground"
+                : "text-sidebar-foreground/65 hover:bg-white/[0.05] hover:text-sidebar-foreground",
+            )}
+          >
+            {active ? (
+              <span
+                className="absolute inset-y-1.5 left-0 w-[2px] rounded-full bg-[#e9ded0]"
+                aria-hidden="true"
+              />
+            ) : null}
+            <item.icon
+              className={cn(
+                "size-4 shrink-0 transition-colors",
+                active
+                  ? "text-[#e9ded0]"
+                  : "text-sidebar-muted group-hover:text-sidebar-foreground/80",
+              )}
+              aria-hidden="true"
+            />
+            <span className="truncate">{item.label}</span>
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+function SidebarContent({
+  onNavigate,
+  onClose,
+}: {
+  onNavigate?: () => void;
+  onClose?: () => void;
+}) {
   const pathname = usePathname();
   const { user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
@@ -175,97 +267,83 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
     (item) => !item.adminOnly || isAdmin,
   );
 
-  function renderNavItem(item: NavigationItem) {
-    if (item.upcomingStage) {
-      return (
-        <div
-          key={item.href}
-          aria-disabled="true"
-          className="flex cursor-not-allowed items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-primary-foreground/45"
-        >
-          <item.icon className="size-4 shrink-0" aria-hidden="true" />
-          <span className="flex-1 truncate">{item.label}</span>
-          <span className="rounded-full border border-white/15 px-1.5 py-0.5 text-[9px] uppercase tracking-wide">
-            {item.upcomingStage}
-          </span>
-        </div>
-      );
-    }
-
-    const active = item.exact
-      ? pathname === item.href
-      : pathname.startsWith(item.href);
-
-    return (
-      <Link
-        key={item.href}
-        href={item.href}
-        onClick={onNavigate}
-        aria-current={active ? "page" : undefined}
-        className={cn(
-          "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
-          active
-            ? "bg-white/15 text-primary-foreground shadow-xs"
-            : "text-primary-foreground/80 hover:bg-white/10 hover:text-primary-foreground",
-        )}
-      >
-        <item.icon className="size-4 shrink-0" aria-hidden="true" />
-        <span className="truncate">{item.label}</span>
-      </Link>
-    );
-  }
-
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex h-16 items-center gap-2.5 border-b border-white/10 px-5">
+    <div className="flex h-full flex-col bg-sidebar">
+      <div className="flex h-[72px] shrink-0 items-center gap-2.5 border-b border-sidebar-border px-4">
         <Link
           href="/dashboard"
           onClick={onNavigate}
-          className="flex items-center gap-2.5 rounded-md text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+          className="flex min-w-0 items-center gap-2.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-white/50"
         >
-          <span className="flex size-9 items-center justify-center rounded-xl bg-white/15">
-            <Croissant className="size-5" aria-hidden="true" />
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#f7f2ea] text-sidebar">
+            <Croissant className="size-[18px]" aria-hidden="true" />
           </span>
-          <span className="flex flex-col leading-none">
-            <span className="font-serif text-base font-bold tracking-tight">
+          <span className="min-w-0 leading-none">
+            <span className="block truncate font-serif text-[15px] font-semibold tracking-[0.01em] text-sidebar-foreground">
               GANZU BAKERY
             </span>
-            <span className="mt-1 text-[10px] font-medium uppercase tracking-[0.18em] text-primary-foreground/70">
-              Bakery POS · 1 Toko
+            <span className="mt-1 block text-[9px] font-medium uppercase tracking-[0.2em] text-sidebar-muted">
+              Bakery POS
             </span>
           </span>
         </Link>
+        {onClose ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="ml-auto shrink-0 text-sidebar-foreground/70 hover:bg-white/10 hover:text-sidebar-foreground"
+            onClick={onClose}
+            aria-label="Tutup menu"
+          >
+            <X aria-hidden="true" />
+          </Button>
+        ) : null}
       </div>
 
       <nav
         aria-label="Navigasi dashboard GANZU BAKERY"
-        className="flex-1 space-y-1 overflow-y-auto px-3 py-4"
+        className="flex-1 space-y-5 overflow-y-auto px-3 py-5"
       >
-        <p className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-primary-foreground/55">
-          Operasional Toko
-        </p>
-        {operationalNavigation.map(renderNavItem)}
-
-        {visibleManagement.length > 0 ? (
-          <>
-            <p className="px-3 pt-5 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-primary-foreground/55">
-              Manajemen Admin
-            </p>
-            {visibleManagement.map(renderNavItem)}
-          </>
-        ) : null}
+        <NavSection
+          label="Operasional"
+          items={operationalNavigation}
+          pathname={pathname}
+          onNavigate={onNavigate}
+        />
+        <NavSection
+          label="Manajemen"
+          items={visibleManagement}
+          pathname={pathname}
+          onNavigate={onNavigate}
+        />
+        <NavSection
+          label="Analisis"
+          items={analysisNavigation}
+          pathname={pathname}
+          onNavigate={onNavigate}
+        />
       </nav>
 
-      <div className="m-3 rounded-xl border border-white/15 bg-white/10 p-3.5">
-        <div className="flex items-center gap-2 text-xs font-medium text-primary-foreground">
-          <Sparkles className="size-3.5" aria-hidden="true" />
-          {isAdmin ? "Mode Administrator" : "Mode Kasir Aktif"}
+      <div className="shrink-0 border-t border-sidebar-border p-3">
+        <div className="flex items-center gap-2.5 rounded-lg bg-white/[0.04] px-2.5 py-2.5">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#f7f2ea]/10 text-[11px] font-semibold text-sidebar-foreground ring-1 ring-white/10">
+            {user ? initials(user.name) : "GB"}
+          </span>
+          <div className="min-w-0 flex-1 leading-tight">
+            <p className="truncate text-xs font-medium text-sidebar-foreground">
+              {user?.name ?? "Pengguna"}
+            </p>
+            <p className="mt-0.5 text-[10px] text-sidebar-muted">
+              {user ? roleLabels[user.role] : "—"}
+            </p>
+          </div>
+          <span
+            className="size-1.5 shrink-0 rounded-full bg-success"
+            title="Sesi aktif"
+            aria-label="Sesi aktif"
+          />
         </div>
-        <p className="mt-1.5 text-[11px] leading-5 text-primary-foreground/70">
-          {isAdmin
-            ? "Akses penuh ke pengguna, produk, stok, supplier, dan laporan penjualan GANZU BAKERY."
-            : "Akses operasional kasir untuk transaksi penjualan, katalog produk, dan stok toko."}
-        </p>
       </div>
     </div>
   );
@@ -284,6 +362,23 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     }
   }, [status, router]);
 
+  useEffect(() => {
+    if (!sidebarOpen) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSidebarOpen(false);
+    };
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [sidebarOpen]);
+
   async function handleLogout() {
     setLoggingOut(true);
 
@@ -299,8 +394,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   if (status !== "authenticated" || !user) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-6">
-        <div className="flex size-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm">
-          <Croissant className="size-6" aria-hidden="true" />
+        <div className="flex size-11 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-[var(--shadow-card)]">
+          <Croissant className="size-5" aria-hidden="true" />
         </div>
         {status === "loading" ? (
           <>
@@ -324,72 +419,76 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     );
   }
 
+  const meta = getPageMeta(pathname);
+
   return (
     <div className="min-h-screen bg-background">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-72 bg-primary shadow-md lg:block">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[250px] lg:block">
         <SidebarContent />
       </aside>
 
       {sidebarOpen ? (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div
-            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+            className="absolute inset-0 bg-[#1c130d]/55 backdrop-blur-[2px]"
             onClick={() => setSidebarOpen(false)}
             aria-hidden="true"
           />
-          <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] bg-primary shadow-2xl">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="absolute right-3 top-4 z-10 size-8 text-primary-foreground hover:bg-white/10 hover:text-primary-foreground"
-              onClick={() => setSidebarOpen(false)}
-              aria-label="Tutup menu"
-            >
-              <X aria-hidden="true" />
-            </Button>
-            <SidebarContent onNavigate={() => setSidebarOpen(false)} />
+          <aside className="absolute inset-y-0 left-0 w-[272px] max-w-[86vw] animate-[drawer-in_180ms_ease-out] shadow-2xl">
+            <SidebarContent
+              onNavigate={() => setSidebarOpen(false)}
+              onClose={() => setSidebarOpen(false)}
+            />
           </aside>
         </div>
       ) : null}
 
-      <div className="lg:pl-72">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-border bg-card px-4 shadow-2xs sm:px-6 lg:px-8">
-          <div className="flex min-w-0 items-center gap-3">
+      <div className="lg:pl-[250px]">
+        <header className="sticky top-0 z-20 flex h-[72px] items-center justify-between gap-3 border-b border-border bg-card/95 px-4 backdrop-blur-md sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-2.5">
             <Button
               type="button"
               variant="outline"
               size="icon"
-              className="lg:hidden"
+              className="shrink-0 lg:hidden"
               onClick={() => setSidebarOpen(true)}
               aria-label="Buka menu navigasi"
             >
               <Menu aria-hidden="true" />
             </Button>
             <div className="min-w-0">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-primary">
-                GANZU BAKERY
+              <div className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.1em] text-muted-foreground">
+                <span>Dashboard</span>
+                <ChevronRight className="size-3 opacity-60" aria-hidden="true" />
+                <span className="truncate text-primary/80">{meta.group}</span>
+              </div>
+              <p className="mt-0.5 truncate text-sm font-semibold tracking-tight text-foreground">
+                {meta.title}
               </p>
-              <h1 className="truncate text-sm font-semibold sm:text-base">
-                {pageTitle(pathname)}
-              </h1>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            <div className="hidden items-center gap-1.5 rounded-full border border-success/20 bg-success/[0.07] px-2.5 py-1 text-[10px] font-medium text-success lg:flex">
+              <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+              Toko Aktif
+            </div>
+
             <div className="hidden items-center gap-2.5 sm:flex">
-              <span className="flex size-9 items-center justify-center rounded-full bg-secondary text-xs font-semibold text-primary">
-                {initials(user.name)}
-              </span>
-              <div className="leading-tight">
-                <p className="max-w-40 truncate text-sm font-medium">
+              <div className="text-right leading-tight">
+                <p className="max-w-36 truncate text-xs font-medium text-foreground">
                   {user.name}
                 </p>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="mt-0.5 text-[10px] text-muted-foreground">
                   {roleLabels[user.role]}
                 </p>
               </div>
+              <span className="flex size-8 items-center justify-center rounded-full bg-secondary text-[11px] font-semibold text-primary ring-1 ring-border">
+                {initials(user.name)}
+              </span>
             </div>
+
+            <div className="hidden h-6 w-px bg-border sm:block" aria-hidden="true" />
 
             <Button
               type="button"
@@ -409,13 +508,13 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <main className="mx-auto w-full max-w-[1440px] px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
           {isLegacyHotelPath(pathname) ? (
-            <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border bg-card px-6 py-16 text-center shadow-xs">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+            <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-border bg-card px-6 py-16 text-center shadow-[var(--shadow-card)]">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                 404 · GANZU BAKERY
               </p>
-              <h2 className="font-serif text-xl font-semibold text-foreground">
+              <h2 className="text-lg font-semibold tracking-tight text-foreground">
                 Halaman Tidak Tersedia
               </h2>
               <p className="max-w-md text-xs leading-5 text-muted-foreground">

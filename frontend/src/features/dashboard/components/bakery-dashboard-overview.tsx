@@ -7,9 +7,9 @@ import {
   ArrowRight,
   Award,
   Banknote,
-  BarChart3,
   Boxes,
   Building2,
+  CalendarDays,
   CircleDollarSign,
   ClipboardList,
   CreditCard,
@@ -25,17 +25,21 @@ import {
   Wallet,
 } from "lucide-react";
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { EmptyState } from "@/components/shared/empty-state";
+import { ErrorState } from "@/components/shared/error-state";
+import { SectionCard } from "@/components/shared/section-card";
+import { StatCard } from "@/components/shared/stat-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { useAuth } from "@/features/auth";
 import { SalesBarChart } from "@/features/bakery-reports";
 import {
@@ -50,16 +54,12 @@ import type { BakeryDashboardSummary, PaymentMethod } from "@/types/sale";
 
 const paymentLabels: Record<
   PaymentMethod,
-  { label: string; icon: typeof Banknote; barClass: string }
+  { label: string; icon: typeof Banknote }
 > = {
-  CASH: { label: "Tunai (Cash)", icon: Banknote, barClass: "bg-emerald-600" },
-  TRANSFER: {
-    label: "Transfer Bank",
-    icon: Building2,
-    barClass: "bg-sky-600",
-  },
-  QRIS: { label: "QRIS", icon: QrCode, barClass: "bg-primary" },
-  DEBIT: { label: "Kartu Debit", icon: CreditCard, barClass: "bg-amber-600" },
+  CASH: { label: "Tunai", icon: Banknote },
+  TRANSFER: { label: "Transfer Bank", icon: Building2 },
+  QRIS: { label: "QRIS", icon: QrCode },
+  DEBIT: { label: "Kartu Debit", icon: CreditCard },
 };
 
 function greeting() {
@@ -68,6 +68,13 @@ function greeting() {
   if (hour < 15) return "Selamat siang";
   if (hour < 18) return "Selamat sore";
   return "Selamat malam";
+}
+
+function saleStatusBadge(status: string) {
+  if (status === "COMPLETED") {
+    return <Badge variant="success">Selesai</Badge>;
+  }
+  return <Badge variant="muted">{status}</Badge>;
 }
 
 export function BakeryDashboardOverview() {
@@ -124,727 +131,693 @@ export function BakeryDashboardOverview() {
   const totalPaymentRevenue =
     data?.paymentMethods.reduce((sum, item) => sum + item.totalAmount, 0) ?? 0;
 
+  const stockAlertCount =
+    (data?.inventorySnapshot.lowStockCount ?? 0) +
+    (data?.inventorySnapshot.outOfStockCount ?? 0);
+
   return (
-    <div className="space-y-6">
-      {/* Warm Chocolate-Brown Artisan Hero Banner */}
-      <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary via-primary to-[#3a2212] px-6 py-7 text-primary-foreground shadow-sm sm:px-8 sm:py-8">
-        <div
-          className="pointer-events-none absolute -right-10 -top-16 size-56 rounded-full border border-white/10 bg-white/5"
-          aria-hidden="true"
-        />
-        <div
-          className="pointer-events-none absolute -bottom-20 right-24 size-52 rounded-full border border-white/10 bg-white/5"
-          aria-hidden="true"
-        />
-
-        <div className="relative flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold uppercase tracking-[0.18em] text-primary-foreground/75">
-                {todayFormatted || "GANZU BAKERY"}
-              </span>
-              <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-medium tracking-wide">
-                {isAdmin ? "Admin · Seluruh Toko" : "Kasir · Shift Aktif"}
-              </span>
-            </div>
-
-            <h2 className="font-serif text-2xl font-semibold tracking-tight sm:text-3xl">
-              {greeting()}, {user?.name.split(" ")[0] ?? "Pengguna"}.
-            </h2>
-
-            <p className="max-w-xl text-xs leading-relaxed text-primary-foreground/80 sm:text-sm">
-              GANZU BAKERY Point of Sale — Freshly Baked Everyday. Pantau
-              penjualan harian, metode pembayaran, produk terlaris, dan
-              ketersediaan stok secara real-time.
-            </p>
+    <div className="space-y-5">
+      {/* Page header minimalis — bebas hero banner & bebas duplikasi badge */}
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              <CalendarDays className="size-3.5" aria-hidden="true" />
+              {todayFormatted || "GANZU BAKERY"}
+            </span>
+            <span className="text-border" aria-hidden="true">
+              ·
+            </span>
+            <span className="font-medium text-primary/90">
+              {isAdmin ? "Cakupan Seluruh Toko" : "Shift Kasir"}
+            </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              asChild
-              variant="secondary"
-              size="sm"
-              className="gap-1.5 font-semibold text-primary shadow-sm"
-            >
-              <Link href="/dashboard/pos">
-                <ShoppingBag className="size-4" aria-hidden="true" />
-                Buka POS Kasir
-              </Link>
-            </Button>
-            <Button
-              asChild
-              variant="outline"
-              size="sm"
-              className="gap-1.5 border-white/25 bg-white/10 text-primary-foreground hover:bg-white/20 hover:text-primary-foreground"
-            >
-              <Link href="/dashboard/transactions">
-                <Receipt className="size-4" aria-hidden="true" />
-                Transaksi
-              </Link>
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="gap-1.5 border-white/25 bg-white/10 text-primary-foreground hover:bg-white/20 hover:text-primary-foreground"
-              onClick={refresh}
-              disabled={loading}
-            >
-              {loading ? (
-                <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <RefreshCw className="size-4" aria-hidden="true" />
-              )}
-              Segarkan
-            </Button>
-          </div>
+          <h1 className="mt-1.5 text-[22px] font-semibold tracking-[-0.02em] text-foreground sm:text-2xl">
+            Ringkasan Toko
+          </h1>
+          <p className="mt-1 max-w-2xl text-[13px] leading-6 text-muted-foreground">
+            {greeting()}, {user?.name.split(" ")[0] ?? "Pengguna"}. Pantau
+            performa penjualan, margin, dan kondisi stok GANZU BAKERY hari ini.
+          </p>
         </div>
-      </section>
+
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={refresh}
+            disabled={loading}
+          >
+            {loading ? (
+              <LoaderCircle className="animate-spin" aria-hidden="true" />
+            ) : (
+              <RefreshCw aria-hidden="true" />
+            )}
+            Segarkan
+          </Button>
+          <Button asChild size="sm">
+            <Link href="/dashboard/pos">
+              <ShoppingBag aria-hidden="true" />
+              Buka POS Kasir
+            </Link>
+          </Button>
+        </div>
+      </header>
 
       {error ? (
-        <Alert variant="destructive">
-          <AlertTitle>Gagal memuat ringkasan</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
+        <ErrorState
+          title="Ringkasan gagal dimuat"
+          description={error}
+          onRetry={refresh}
+        />
       ) : null}
 
-      {/* 4 KPI Utama */}
       {loading && !data ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, idx) => (
-            <Skeleton key={idx} className="h-28 rounded-xl" />
-          ))}
-        </div>
+        <DashboardSkeleton />
       ) : data ? (
         <>
-          <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Card className="shadow-xs">
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardDescription className="text-xs font-medium">
-                  Penjualan Hari Ini
-                </CardDescription>
-                <span className="flex size-8 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-                  <TrendingUp className="size-4" aria-hidden="true" />
-                </span>
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-bold tracking-tight tabular-nums">
-                  {formatCurrency(data.today.salesTotal)}
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-                  {formatNumber(data.today.transactionCount)} transaksi ·{" "}
-                  {formatNumber(data.today.itemsSold)} item terjual
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="shadow-xs">
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardDescription className="text-xs font-medium">
-                  Total Pendapatan
-                </CardDescription>
-                <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                  <CircleDollarSign className="size-4" aria-hidden="true" />
-                </span>
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-bold tracking-tight tabular-nums">
-                  {formatCurrency(data.overall.totalRevenue)}
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-                  Rata-rata {formatCurrency(data.overall.averageOrderValue)} /
-                  struk
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="shadow-xs">
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardDescription className="text-xs font-medium">
-                  Jumlah Transaksi
-                </CardDescription>
-                <span className="flex size-8 items-center justify-center rounded-lg bg-amber-500/15 text-amber-800 dark:text-amber-300">
-                  <Receipt className="size-4" aria-hidden="true" />
-                </span>
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-bold tracking-tight tabular-nums">
-                  {formatNumber(data.overall.totalTransactions)}
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {data.scope === "STORE"
-                    ? "Total transaksi lunas toko"
-                    : "Total transaksi lunas Anda"}
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="shadow-xs">
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardDescription className="text-xs font-medium">
-                  Kondisi Stok Produk
-                </CardDescription>
-                <span
-                  className={`flex size-8 items-center justify-center rounded-lg ${
-                    data.inventorySnapshot.lowStockCount +
-                      data.inventorySnapshot.outOfStockCount >
-                    0
-                      ? "bg-amber-500/15 text-amber-800 dark:text-amber-300"
-                      : "bg-secondary text-primary"
-                  }`}
-                >
-                  {data.inventorySnapshot.lowStockCount +
-                    data.inventorySnapshot.outOfStockCount >
-                  0 ? (
-                    <AlertTriangle className="size-4" aria-hidden="true" />
-                  ) : (
-                    <Boxes className="size-4" aria-hidden="true" />
-                  )}
-                </span>
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-bold tracking-tight tabular-nums">
-                  {formatNumber(data.inventorySnapshot.totalProducts)} produk
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-                  {formatNumber(data.inventorySnapshot.lowStockCount)} menipis ·{" "}
-                  {formatNumber(data.inventorySnapshot.outOfStockCount)} habis
-                </p>
-              </CardContent>
-            </Card>
+          {/* 4 KPI utama */}
+          <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <StatCard
+              label="Penjualan Hari Ini"
+              value={formatCurrency(data.today.salesTotal)}
+              hint={`${formatNumber(data.today.transactionCount)} transaksi · ${formatNumber(data.today.itemsSold)} item terjual`}
+              icon={TrendingUp}
+              tone="brand"
+            />
+            <StatCard
+              label="Total Pendapatan"
+              value={formatCurrency(data.overall.totalRevenue)}
+              hint={`Rata-rata ${formatCurrency(data.overall.averageOrderValue)} / struk`}
+              icon={CircleDollarSign}
+              tone="success"
+            />
+            <StatCard
+              label="Jumlah Transaksi"
+              value={formatNumber(data.overall.totalTransactions)}
+              hint={
+                data.scope === "STORE"
+                  ? "Transaksi lunas seluruh toko"
+                  : "Transaksi lunas yang Anda proses"
+              }
+              icon={Receipt}
+              tone="neutral"
+            />
+            <StatCard
+              label="Kondisi Stok Produk"
+              value={`${formatNumber(data.inventorySnapshot.totalProducts)} produk`}
+              hint={`${formatNumber(data.inventorySnapshot.lowStockCount)} menipis · ${formatNumber(data.inventorySnapshot.outOfStockCount)} habis`}
+              icon={stockAlertCount > 0 ? AlertTriangle : Boxes}
+              tone={stockAlertCount > 0 ? "warning" : "success"}
+            />
           </section>
 
-          {/* Laba Kotor Ringkas (Khusus ADMIN — disembunyikan total untuk CASHIER) */}
+          {/* Ringkasan laba kotor — khusus admin */}
           {isAdmin && data.grossProfit ? (
-            <section className="rounded-xl border border-primary/25 bg-card p-4 shadow-xs">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-start gap-3">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                    <Percent className="size-4" aria-hidden="true" />
+            <section className="overflow-hidden rounded-xl border border-border bg-card shadow-[var(--shadow-card)]">
+              <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3.5 sm:px-5 sm:py-4">
+                <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                  <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/[0.07] text-primary">
+                    <Percent className="size-3.5" aria-hidden="true" />
                   </span>
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-sm font-semibold text-foreground">
-                        Ringkasan Laba Kotor (Admin)
-                      </h3>
-                      {data.grossProfit.grossMarginPercent !== null ? (
-                        <Badge
-                          variant="outline"
-                          className="border-emerald-600/30 bg-emerald-500/10 text-[11px] text-emerald-700"
-                        >
-                          Margin {data.grossProfit.grossMarginPercent.toFixed(1)}%
-                        </Badge>
-                      ) : null}
-                    </div>
-                    <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-                      {data.grossProfit.grossProfit !== null &&
-                      data.grossProfit.totalCogs !== null ? (
-                        <>
-                          Laba Kotor:{" "}
-                          <strong className="text-emerald-700 dark:text-emerald-300">
-                            {formatCurrency(data.grossProfit.grossProfit)}
-                          </strong>{" "}
-                          · HPP:{" "}
-                          <strong className="text-foreground">
-                            {formatCurrency(data.grossProfit.totalCogs)}
-                          </strong>
-                        </>
-                      ) : (
-                        data.grossProfit.warning ??
-                        "Belum ada transaksi dengan snapshot harga modal."
-                      )}
+                  <div className="min-w-0">
+                    <h3 className="text-[14px] font-semibold leading-5 tracking-tight text-foreground">
+                      Ringkasan Laba Kotor
+                    </h3>
+                    <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
+                      Dihitung dari snapshot harga modal pada transaksi selesai.
                     </p>
-                    {data.grossProfit.status === "PARTIAL" &&
-                    data.grossProfit.warning ? (
-                      <p className="mt-1 text-[11px] text-amber-800 dark:text-amber-300">
-                        {data.grossProfit.warning}
-                      </p>
-                    ) : null}
                   </div>
                 </div>
-                <Button asChild variant="outline" size="sm" className="w-fit text-xs">
+                <Button asChild variant="ghost" size="sm" className="shrink-0">
                   <Link href="/dashboard/reports">
-                    Laporan Lengkap{" "}
+                    Laporan
                     <ArrowRight className="size-3.5" aria-hidden="true" />
                   </Link>
                 </Button>
               </div>
+
+              <div className="grid grid-cols-2 lg:grid-cols-4">
+                <div className="border-r border-b border-border px-4 py-3.5 sm:px-5 sm:py-4 lg:border-b-0">
+                  <p className="text-[11px] font-medium text-muted-foreground">
+                    Laba Kotor
+                  </p>
+                  <p className="mt-1.5 text-lg font-semibold tracking-tight text-success tabular-nums sm:text-xl">
+                    {data.grossProfit.grossProfit !== null
+                      ? formatCurrency(data.grossProfit.grossProfit)
+                      : "—"}
+                  </p>
+                </div>
+                <div className="border-b border-border px-4 py-3.5 sm:px-5 sm:py-4 lg:border-r lg:border-b-0">
+                  <p className="text-[11px] font-medium text-muted-foreground">
+                    HPP
+                  </p>
+                  <p className="mt-1.5 text-lg font-semibold tracking-tight text-foreground tabular-nums sm:text-xl">
+                    {data.grossProfit.totalCogs !== null
+                      ? formatCurrency(data.grossProfit.totalCogs)
+                      : "—"}
+                  </p>
+                </div>
+                <div className="border-r border-border px-4 py-3.5 sm:px-5 sm:py-4">
+                  <p className="text-[11px] font-medium text-muted-foreground">
+                    Margin
+                  </p>
+                  <p className="mt-1.5 text-lg font-semibold tracking-tight text-foreground tabular-nums sm:text-xl">
+                    {data.grossProfit.grossMarginPercent !== null
+                      ? `${data.grossProfit.grossMarginPercent.toFixed(1)}%`
+                      : "—"}
+                  </p>
+                </div>
+                <div
+                  className={
+                    data.grossProfit.missingSnapshotSalesCount > 0 ||
+                    data.grossProfit.status === "PARTIAL"
+                      ? "bg-warning/[0.05] px-4 py-3.5 sm:px-5 sm:py-4"
+                      : "bg-muted/30 px-4 py-3.5 sm:px-5 sm:py-4"
+                  }
+                >
+                  <p className="text-[11px] font-medium text-muted-foreground">
+                    Kelengkapan Data
+                  </p>
+                  {data.grossProfit.missingSnapshotSalesCount > 0 ||
+                  data.grossProfit.status === "PARTIAL" ? (
+                    <p className="mt-1.5 flex items-start gap-1.5 text-[11px] leading-4 text-[#96651f]">
+                      <AlertTriangle
+                        className="mt-0.5 size-3.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {data.grossProfit.missingSnapshotSalesCount > 0
+                          ? `${formatNumber(data.grossProfit.missingSnapshotSalesCount)} transaksi tanpa snapshot modal.`
+                          : data.grossProfit.warning ??
+                            "Sebagian transaksi tanpa snapshot modal."}
+                      </span>
+                    </p>
+                  ) : (
+                    <p className="mt-1.5 text-[11px] leading-4 text-success">
+                      Seluruh transaksi memiliki snapshot modal.
+                    </p>
+                  )}
+                </div>
+              </div>
             </section>
           ) : null}
 
-          {/* Grafik Penjualan 7 Hari + Peringatan Stok Minimum */}
-          <section className="grid gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
-            <Card className="shadow-xs">
-              <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
-                <div>
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <BarChart3
-                      className="size-4 text-primary"
-                      aria-hidden="true"
-                    />
-                    Grafik Penjualan 7 Hari Terakhir
-                  </CardTitle>
-                  <CardDescription className="text-xs">
-                    Tren pendapatan harian GANZU BAKERY (WIB)
-                  </CardDescription>
-                </div>
-                <Button asChild variant="ghost" size="sm" className="text-xs">
+          {/* Grafik penjualan + peringatan stok */}
+          <section className="grid gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+            <SectionCard
+              title="Penjualan 7 Hari Terakhir"
+              description="Tren pendapatan harian GANZU BAKERY (WIB)"
+              icon={TrendingUp}
+              action={
+                <Button asChild variant="ghost" size="sm">
                   <Link href="/dashboard/reports">
-                    Detail <ArrowRight className="size-3.5" aria-hidden="true" />
+                    Detail
+                    <ArrowRight className="size-3.5" aria-hidden="true" />
                   </Link>
                 </Button>
-              </CardHeader>
-              <CardContent>
-                <SalesBarChart data={data.dailyTrend} />
-              </CardContent>
-            </Card>
+              }
+              contentClassName="p-4 sm:p-5"
+            >
+              <SalesBarChart data={data.dailyTrend} />
+            </SectionCard>
 
-            <Card className="shadow-xs">
-              <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
-                <div>
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <AlertTriangle
-                      className="size-4 text-amber-600"
-                      aria-hidden="true"
-                    />
-                    Peringatan Stok Minimum
-                  </CardTitle>
-                  <CardDescription className="text-xs">
-                    Produk dengan stok di bawah atau sama dengan batas minimum
-                  </CardDescription>
-                </div>
-                <Button asChild variant="ghost" size="sm" className="text-xs">
+            <SectionCard
+              title="Peringatan Stok Minimum"
+              description="Produk pada atau di bawah batas minimum"
+              icon={AlertTriangle}
+              action={
+                <Button asChild variant="ghost" size="sm">
                   <Link href="/dashboard/inventory">
-                    Kelola <ArrowRight className="size-3.5" aria-hidden="true" />
+                    Kelola
+                    <ArrowRight className="size-3.5" aria-hidden="true" />
                   </Link>
                 </Button>
-              </CardHeader>
-              <CardContent>
-                {data.lowStockAlerts.length === 0 ? (
-                  <div className="flex h-48 flex-col items-center justify-center rounded-xl border border-dashed bg-emerald-500/5 px-4 text-center">
-                    <Boxes
-                      className="size-7 text-emerald-600"
-                      aria-hidden="true"
-                    />
-                    <p className="mt-2 text-xs font-semibold text-foreground">
-                      Semua stok produk dalam kondisi aman
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-muted-foreground">
-                      Tidak ada produk yang menipis atau habis saat ini.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
-                    {data.lowStockAlerts.map((item) => (
-                      <div
-                        key={item.id}
-                        className="flex items-center justify-between gap-3 rounded-xl border bg-background/60 px-3.5 py-2.5 text-xs"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate font-medium text-foreground">
-                            {item.name}
-                          </p>
-                          <p className="font-mono text-[10px] text-muted-foreground">
-                            {item.sku} · Min. {formatNumber(item.minStock)}{" "}
-                            {item.unit}
-                          </p>
-                        </div>
-                        <Badge
-                          variant="outline"
-                          className={
-                            item.stock === 0
-                              ? "shrink-0 border-destructive/35 bg-destructive/10 text-destructive tabular-nums"
-                              : "shrink-0 border-amber-600/35 bg-amber-500/15 text-amber-800 dark:text-amber-300 tabular-nums"
-                          }
-                        >
-                          {item.stock === 0
-                            ? "Habis"
-                            : `Sisa ${formatNumber(item.stock)} ${item.unit}`}
-                        </Badge>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </section>
-
-          {/* Grid: Produk Terlaris & Ringkasan Metode Pembayaran */}
-          <section className="grid gap-5 lg:grid-cols-2">
-            {/* Produk Terlaris */}
-            <Card className="shadow-xs">
-              <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
-                <div>
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <Award className="size-4 text-primary" aria-hidden="true" />
-                    Produk Terlaris
-                  </CardTitle>
-                  <CardDescription className="text-xs">
-                    5 menu GANZU BAKERY dengan penjualan terbanyak
-                  </CardDescription>
-                </div>
-                <Button asChild variant="ghost" size="sm" className="text-xs">
-                  <Link href="/dashboard/products">
-                    Katalog <ArrowRight className="size-3.5" aria-hidden="true" />
-                  </Link>
-                </Button>
-              </CardHeader>
-              <CardContent>
-                {data.topProducts.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center rounded-xl border border-dashed py-10 text-center">
-                    <Croissant
-                      className="size-7 text-muted-foreground/50"
-                      aria-hidden="true"
-                    />
-                    <p className="mt-2 text-xs font-medium text-muted-foreground">
-                      Belum ada data penjualan produk
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-muted-foreground/80">
-                      Produk terlaris akan tampil otomatis setelah transaksi POS
-                      dilakukan.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {data.topProducts.map((prod, idx) => (
-                      <div
-                        key={prod.productId}
-                        className="flex items-center justify-between gap-3 rounded-xl border bg-background/60 px-3.5 py-2.5"
-                      >
-                        <div className="flex min-w-0 items-center gap-3">
-                          <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-xs font-bold text-primary">
-                            #{idx + 1}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-medium text-foreground">
-                              {prod.productName}
-                            </p>
-                            <p className="font-mono text-[11px] text-muted-foreground">
-                              {prod.productSku}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="shrink-0 text-right tabular-nums">
-                          <p className="text-sm font-semibold text-primary">
-                            {formatNumber(prod.totalQuantity)} terjual
-                          </p>
-                          <p className="text-[11px] text-muted-foreground">
-                            {formatCurrency(prod.totalRevenue)}
-                          </p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-
-            {/* Ringkasan Metode Pembayaran */}
-            <Card className="shadow-xs">
-              <CardHeader className="pb-3">
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <CreditCard
-                    className="size-4 text-primary"
-                    aria-hidden="true"
-                  />
-                  Ringkasan Metode Pembayaran
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  Distribusi transaksi Cash, Transfer Bank, QRIS, dan Debit
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3.5">
-                {data.paymentMethods.map((item) => {
-                  const cfg = paymentLabels[item.method];
-                  const Icon = cfg.icon;
-                  const share =
-                    totalPaymentRevenue > 0
-                      ? Math.round(
-                          (item.totalAmount / totalPaymentRevenue) * 100,
-                        )
-                      : 0;
-
-                  return (
-                    <div key={item.method} className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="inline-flex items-center gap-2 font-medium text-foreground">
-                          <Icon
-                            className="size-3.5 text-muted-foreground"
-                            aria-hidden="true"
-                          />
-                          {cfg.label}
-                          <Badge
-                            variant="secondary"
-                            className="px-1.5 py-0 text-[10px] tabular-nums"
-                          >
-                            {formatNumber(item.count)} trx
-                          </Badge>
-                        </span>
-                        <span className="font-semibold tabular-nums">
-                          {formatCurrency(item.totalAmount)}{" "}
-                          <span className="font-normal text-muted-foreground">
-                            ({share}%)
-                          </span>
-                        </span>
-                      </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
-                        <div
-                          className={`h-full rounded-full transition-all ${cfg.barClass}`}
-                          style={{ width: `${share}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </CardContent>
-            </Card>
-          </section>
-
-          {/* Transaksi Terbaru */}
-          <Card className="shadow-xs">
-            <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
-              <div>
-                <CardTitle className="text-base">Transaksi Terbaru</CardTitle>
-                <CardDescription className="text-xs">
-                  5 transaksi terakhir di GANZU BAKERY
-                </CardDescription>
-              </div>
-              <Button asChild variant="outline" size="sm" className="text-xs">
-                <Link href="/dashboard/transactions">
-                  Lihat Semua <ArrowRight className="size-3.5" aria-hidden="true" />
-                </Link>
-              </Button>
-            </CardHeader>
-            <CardContent>
-              {data.recentSales.length === 0 ? (
-                <div className="rounded-xl border border-dashed py-8 text-center text-xs text-muted-foreground">
-                  Belum ada transaksi penjualan. Mulai transaksi di{" "}
-                  <Link
-                    href="/dashboard/pos"
-                    className="font-semibold text-primary underline"
-                  >
-                    POS Kasir
-                  </Link>
-                  .
-                </div>
+              }
+              contentClassName={
+                data.lowStockAlerts.length === 0
+                  ? "flex items-center justify-center p-4 sm:p-5"
+                  : "p-4 sm:p-5"
+              }
+            >
+              {data.lowStockAlerts.length === 0 ? (
+                <EmptyState
+                  icon={Boxes}
+                  title="Semua stok aman"
+                  description="Tidak ada produk yang menipis atau habis saat ini."
+                  tone="success"
+                  className="w-full py-10"
+                />
               ) : (
-                <div className="divide-y">
-                  {data.recentSales.map((sale) => (
+                <div className="space-y-1">
+                  {data.lowStockAlerts.slice(0, 5).map((item) => (
                     <div
-                      key={sale.id}
-                      className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                      key={item.id}
+                      className="flex items-center justify-between gap-3 border-b border-border/70 py-2.5 last:border-0"
                     >
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-xs font-semibold text-foreground">
-                            {sale.invoiceNumber}
-                          </span>
-                          <Badge variant="outline" className="text-[10px]">
-                            {sale.paymentMethod}
-                          </Badge>
-                        </div>
-                        <p className="mt-0.5 text-[11px] text-muted-foreground">
-                          {formatDateTime(sale.soldAt)} · Kasir:{" "}
-                          {sale.cashier.name} ·{" "}
-                          {formatNumber(sale.totalQuantity)} item
+                        <p className="truncate text-[13px] font-medium text-foreground">
+                          {item.name}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
+                          {item.sku} · Min. {formatNumber(item.minStock)}{" "}
+                          {item.unit}
                         </p>
                       </div>
-                      <p className="text-sm font-bold text-primary tabular-nums">
-                        {formatCurrency(sale.totalAmount)}
-                      </p>
+                      <Badge
+                        variant={item.stock === 0 ? "danger" : "warning"}
+                        className="shrink-0 tabular-nums"
+                      >
+                        {item.stock === 0
+                          ? "Habis"
+                          : `Sisa ${formatNumber(item.stock)} ${item.unit}`}
+                      </Badge>
+                    </div>
+                  ))}
+                  {data.lowStockAlerts.length > 5 ? (
+                    <Link
+                      href="/dashboard/inventory"
+                      className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+                    >
+                      +{data.lowStockAlerts.length - 5} produk lainnya
+                      <ArrowRight className="size-3" aria-hidden="true" />
+                    </Link>
+                  ) : null}
+                </div>
+              )}
+            </SectionCard>
+          </section>
+
+          {/* Produk terlaris + metode pembayaran */}
+          <section className="grid gap-4 xl:grid-cols-2">
+            <SectionCard
+              title="Produk Terlaris"
+              description="5 produk dengan penjualan terbanyak"
+              icon={Award}
+              action={
+                <Button asChild variant="ghost" size="sm">
+                  <Link href="/dashboard/products">
+                    Katalog
+                    <ArrowRight className="size-3.5" aria-hidden="true" />
+                  </Link>
+                </Button>
+              }
+              contentClassName={
+                data.topProducts.length === 0
+                  ? "flex items-center justify-center p-4 sm:p-5"
+                  : "p-4 sm:p-5"
+              }
+            >
+              {data.topProducts.length === 0 ? (
+                <EmptyState
+                  icon={Croissant}
+                  title="Belum ada data penjualan"
+                  description="Produk terlaris tampil otomatis setelah transaksi POS dilakukan."
+                  className="w-full py-10"
+                />
+              ) : (
+                <div className="space-y-1">
+                  {data.topProducts.slice(0, 5).map((prod, idx) => (
+                    <div
+                      key={prod.productId}
+                      className="flex items-center justify-between gap-3 border-b border-border/70 py-2.5 last:border-0"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className={
+                            idx === 0
+                              ? "flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-[11px] font-semibold text-primary-foreground tabular-nums"
+                              : "flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-[11px] font-semibold text-muted-foreground tabular-nums"
+                          }
+                        >
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-[13px] font-medium text-foreground">
+                            {prod.productName}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-muted-foreground">
+                            {prod.productSku}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right tabular-nums">
+                        <p className="text-[13px] font-semibold text-foreground">
+                          {formatNumber(prod.totalQuantity)} terjual
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-muted-foreground">
+                          {formatCurrency(prod.totalRevenue)}
+                        </p>
+                      </div>
                     </div>
                   ))}
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </SectionCard>
 
-          {/* Ringkasan Pembelian & Supplier (Khusus ADMIN — terpisah sepenuhnya dari omzet penjualan) */}
+            <SectionCard
+              title="Metode Pembayaran"
+              description="Distribusi transaksi berdasarkan metode bayar"
+              icon={CreditCard}
+              contentClassName={
+                totalPaymentRevenue === 0
+                  ? "flex items-center justify-center p-4 sm:p-5"
+                  : "p-4 sm:p-5"
+              }
+            >
+              {totalPaymentRevenue === 0 ? (
+                <EmptyState
+                  icon={Wallet}
+                  title="Belum ada pembayaran"
+                  description="Distribusi metode pembayaran akan tampil setelah transaksi pertama."
+                  className="w-full py-10"
+                />
+              ) : (
+                <div className="space-y-4">
+                  {data.paymentMethods.map((item) => {
+                    const cfg = paymentLabels[item.method];
+                    const Icon = cfg.icon;
+                    const share =
+                      totalPaymentRevenue > 0
+                        ? Math.round(
+                            (item.totalAmount / totalPaymentRevenue) * 100,
+                          )
+                        : 0;
+
+                    return (
+                      <div key={item.method}>
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="inline-flex min-w-0 items-center gap-2 text-[13px] font-medium text-foreground">
+                            <Icon
+                              className="size-3.5 shrink-0 text-muted-foreground"
+                              aria-hidden="true"
+                            />
+                            <span className="truncate">{cfg.label}</span>
+                            <span className="text-[11px] font-normal text-muted-foreground tabular-nums">
+                              {formatNumber(item.count)} trx
+                            </span>
+                          </span>
+                          <span className="shrink-0 text-[13px] font-semibold tabular-nums">
+                            {formatCurrency(item.totalAmount)}
+                            <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">
+                              {share}%
+                            </span>
+                          </span>
+                        </div>
+                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                          <div
+                            className="h-full rounded-full bg-primary/80 transition-all"
+                            style={{ width: `${share}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </SectionCard>
+          </section>
+
+          {/* Transaksi terbaru */}
+          <SectionCard
+            title="Transaksi Terbaru"
+            description="5 transaksi terakhir di GANZU BAKERY"
+            icon={Receipt}
+            action={
+              <Button asChild variant="outline" size="sm">
+                <Link href="/dashboard/transactions">
+                  Lihat Semua
+                  <ArrowRight className="size-3.5" aria-hidden="true" />
+                </Link>
+              </Button>
+            }
+            contentClassName="p-0"
+          >
+            {data.recentSales.length === 0 ? (
+              <div className="p-5">
+                <EmptyState
+                  icon={Receipt}
+                  title="Belum ada transaksi"
+                  description="Mulai transaksi pertama di POS Kasir untuk melihat riwayat di sini."
+                  action={
+                    <Button asChild size="sm">
+                      <Link href="/dashboard/pos">
+                        <ShoppingBag aria-hidden="true" />
+                        Buka POS Kasir
+                      </Link>
+                    </Button>
+                  }
+                  compact
+                />
+              </div>
+            ) : (
+              <>
+                <div className="hidden md:block">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>No. Transaksi</TableHead>
+                        <TableHead>Waktu</TableHead>
+                        <TableHead>Kasir</TableHead>
+                        <TableHead className="text-right">Total</TableHead>
+                        <TableHead>Metode</TableHead>
+                        <TableHead className="text-right">Status</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {data.recentSales.slice(0, 5).map((sale) => (
+                        <TableRow key={sale.id}>
+                          <TableCell className="font-mono text-xs font-semibold text-foreground">
+                            {sale.invoiceNumber}
+                          </TableCell>
+                          <TableCell className="text-xs text-muted-foreground">
+                            {formatDateTime(sale.soldAt)}
+                          </TableCell>
+                          <TableCell className="text-xs">
+                            {sale.cashier.name}
+                          </TableCell>
+                          <TableCell className="text-right text-[13px] font-semibold tabular-nums">
+                            {formatCurrency(sale.totalAmount)}
+                          </TableCell>
+                          <TableCell>
+                            <span className="text-xs text-muted-foreground">
+                              {paymentLabels[sale.paymentMethod]?.label ??
+                                sale.paymentMethod}
+                            </span>
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {saleStatusBadge(sale.status)}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+
+                <div className="divide-y divide-border md:hidden">
+                  {data.recentSales.slice(0, 5).map((sale) => (
+                    <div key={sale.id} className="px-4 py-3.5">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="font-mono text-xs font-semibold text-foreground">
+                            {sale.invoiceNumber}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-muted-foreground">
+                            {formatDateTime(sale.soldAt)} · {sale.cashier.name}
+                          </p>
+                        </div>
+                        <p className="shrink-0 text-[13px] font-semibold tabular-nums">
+                          {formatCurrency(sale.totalAmount)}
+                        </p>
+                      </div>
+                      <div className="mt-2 flex items-center gap-2">
+                        <Badge variant="muted">
+                          {paymentLabels[sale.paymentMethod]?.label ??
+                            sale.paymentMethod}
+                        </Badge>
+                        {saleStatusBadge(sale.status)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </SectionCard>
+
+          {/* Pembelian & supplier — khusus admin */}
           {isAdmin && data.purchaseSummary ? (
-            <section className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <section className="space-y-4 pt-1">
+              <div className="flex flex-wrap items-end justify-between gap-2">
                 <div>
-                  <h2 className="text-base font-semibold text-foreground">
-                    Ringkasan Pembelian &amp; Supplier (Admin)
+                  <h2 className="text-[15px] font-semibold tracking-tight text-foreground">
+                    Pembelian &amp; Supplier
                   </h2>
-                  <p className="text-xs text-muted-foreground">
-                    Data pengadaan bahan baku — terpisah dari omzet penjualan POS.
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    Pengadaan bahan baku — terpisah dari omzet penjualan POS.
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Button asChild variant="outline" size="sm" className="text-xs">
+                  <Button asChild variant="outline" size="sm">
                     <Link href="/dashboard/suppliers">
-                      Supplier{" "}
-                      <ArrowRight className="size-3.5" aria-hidden="true" />
+                      <Truck aria-hidden="true" />
+                      Supplier
                     </Link>
                   </Button>
-                  <Button asChild size="sm" className="text-xs">
+                  <Button asChild size="sm">
                     <Link href="/dashboard/purchases">
-                      Kelola Pembelian{" "}
-                      <ArrowRight className="size-3.5" aria-hidden="true" />
+                      <ClipboardList aria-hidden="true" />
+                      Kelola Pembelian
                     </Link>
                   </Button>
                 </div>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <Card className="shadow-xs">
-                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardDescription className="text-xs font-medium">
-                      Pembelian Bulan Ini
-                    </CardDescription>
-                    <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                      <ClipboardList className="size-4" aria-hidden="true" />
-                    </span>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-2xl font-bold tracking-tight tabular-nums">
-                      {formatCurrency(data.purchaseSummary.monthlyTotalAmount)}
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-                      {formatNumber(data.purchaseSummary.monthlyPurchaseCount)}{" "}
-                      transaksi bulan ini
-                    </p>
-                  </CardContent>
-                </Card>
-
-                <Card className="shadow-xs">
-                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardDescription className="text-xs font-medium">
-                      Jumlah Pembelian
-                    </CardDescription>
-                    <span className="flex size-8 items-center justify-center rounded-lg bg-secondary text-primary">
-                      <ShoppingBag className="size-4" aria-hidden="true" />
-                    </span>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-2xl font-bold tracking-tight tabular-nums">
-                      {formatNumber(data.purchaseSummary.totalPurchaseCount)} PO
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Total transaksi pembelian aktif
-                    </p>
-                  </CardContent>
-                </Card>
-
-                <Card className="shadow-xs">
-                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardDescription className="text-xs font-medium">
-                      Pembelian Belum Lunas
-                    </CardDescription>
-                    <span className="flex size-8 items-center justify-center rounded-lg bg-amber-500/15 text-amber-800 dark:text-amber-300">
-                      <Wallet className="size-4" aria-hidden="true" />
-                    </span>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-2xl font-bold tracking-tight tabular-nums">
-                      {formatNumber(data.purchaseSummary.unpaidPurchaseCount)} PO
-                    </p>
-                    <p className="mt-1 text-xs text-amber-800 dark:text-amber-300 tabular-nums">
-                      Sisa tagihan:{" "}
-                      {formatCurrency(
-                        data.purchaseSummary.totalRemainingPayable,
-                      )}
-                    </p>
-                  </CardContent>
-                </Card>
-
-                <Card className="shadow-xs">
-                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardDescription className="text-xs font-medium">
-                      Supplier Aktif
-                    </CardDescription>
-                    <span className="flex size-8 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-                      <Truck className="size-4" aria-hidden="true" />
-                    </span>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-2xl font-bold tracking-tight tabular-nums">
-                      {formatNumber(data.purchaseSummary.activeSupplierCount)}{" "}
-                      supplier
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Siap untuk pemesanan bahan baku
-                    </p>
-                  </CardContent>
-                </Card>
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <MiniStat
+                  label="Pembelian Bulan Ini"
+                  value={formatCurrency(
+                    data.purchaseSummary.monthlyTotalAmount,
+                  )}
+                  hint={`${formatNumber(data.purchaseSummary.monthlyPurchaseCount)} transaksi`}
+                />
+                <MiniStat
+                  label="Total Pembelian"
+                  value={`${formatNumber(data.purchaseSummary.totalPurchaseCount)} PO`}
+                  hint="Tidak termasuk pembatalan"
+                />
+                <MiniStat
+                  label="Belum Lunas"
+                  value={`${formatNumber(data.purchaseSummary.unpaidPurchaseCount)} PO`}
+                  hint={`Sisa ${formatCurrency(data.purchaseSummary.totalRemainingPayable)}`}
+                  tone="warning"
+                />
+                <MiniStat
+                  label="Supplier Aktif"
+                  value={`${formatNumber(data.purchaseSummary.activeSupplierCount)} supplier`}
+                  hint="Siap untuk pemesanan bahan baku"
+                />
               </div>
 
-              <Card className="shadow-xs">
-                <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
-                  <div>
-                    <CardTitle className="text-base">
-                      Riwayat Pembelian Terbaru
-                    </CardTitle>
-                    <CardDescription className="text-xs">
-                      5 transaksi pembelian bahan baku terakhir
-                    </CardDescription>
-                  </div>
-                  <Button asChild variant="outline" size="sm" className="text-xs">
+              <SectionCard
+                title="Riwayat Pembelian Terbaru"
+                description="5 transaksi pembelian bahan baku terakhir"
+                icon={ClipboardList}
+                action={
+                  <Button asChild variant="ghost" size="sm">
                     <Link href="/dashboard/purchases">
-                      Lihat Semua{" "}
+                      Lihat Semua
                       <ArrowRight className="size-3.5" aria-hidden="true" />
                     </Link>
                   </Button>
-                </CardHeader>
-                <CardContent>
-                  {data.purchaseSummary.recentPurchases.length === 0 ? (
-                    <div className="rounded-xl border border-dashed py-8 text-center text-xs text-muted-foreground">
-                      Belum ada transaksi pembelian bahan baku. Buat pembelian di{" "}
-                      <Link
-                        href="/dashboard/purchases"
-                        className="font-semibold text-primary underline"
+                }
+                contentClassName="p-4 sm:p-5"
+              >
+                {data.purchaseSummary.recentPurchases.length === 0 ? (
+                  <EmptyState
+                    icon={ClipboardList}
+                    title="Belum ada pembelian"
+                    description="Catat pembelian bahan baku pertama pada modul Pembelian."
+                    compact
+                  />
+                ) : (
+                  <div className="space-y-1">
+                    {data.purchaseSummary.recentPurchases.map((po) => (
+                      <div
+                        key={po.id}
+                        className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 py-2.5 last:border-0"
                       >
-                        Modul Pembelian
-                      </Link>
-                      .
-                    </div>
-                  ) : (
-                    <div className="divide-y">
-                      {data.purchaseSummary.recentPurchases.map((po) => (
-                        <div
-                          key={po.id}
-                          className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
-                        >
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-mono text-xs font-semibold text-foreground">
-                                {po.purchaseNumber}
-                              </span>
-                              <PurchaseStatusBadge status={po.status} />
-                              {po.status !== "CANCELLED" ? (
-                                <PurchasePaymentStatusBadge
-                                  status={po.paymentStatus}
-                                />
-                              ) : null}
-                            </div>
-                            <p className="mt-0.5 text-[11px] text-muted-foreground">
-                              {formatDateTime(po.purchaseDate)} · Supplier:{" "}
-                              {po.supplierName} · {formatNumber(po.itemCount)}{" "}
-                              produk
-                            </p>
-                          </div>
-                          <div className="text-right tabular-nums">
-                            <p className="text-sm font-bold text-primary">
-                              {formatCurrency(po.totalAmount)}
-                            </p>
-                            {po.remainingAmount > 0 &&
-                            po.status !== "CANCELLED" ? (
-                              <p className="text-[11px] text-amber-800 dark:text-amber-300">
-                                Sisa: {formatCurrency(po.remainingAmount)}
-                              </p>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-xs font-semibold text-foreground">
+                              {po.purchaseNumber}
+                            </span>
+                            <PurchaseStatusBadge status={po.status} />
+                            {po.status !== "CANCELLED" ? (
+                              <PurchasePaymentStatusBadge
+                                status={po.paymentStatus}
+                              />
                             ) : null}
                           </div>
+                          <p className="mt-0.5 text-[11px] text-muted-foreground">
+                            {formatDateTime(po.purchaseDate)} ·{" "}
+                            {po.supplierName} · {formatNumber(po.itemCount)}{" "}
+                            produk
+                          </p>
                         </div>
-                      ))}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
+                        <div className="text-right tabular-nums">
+                          <p className="text-[13px] font-semibold text-foreground">
+                            {formatCurrency(po.totalAmount)}
+                          </p>
+                          {po.remainingAmount > 0 &&
+                          po.status !== "CANCELLED" ? (
+                            <p className="mt-0.5 text-[11px] text-[#96651f]">
+                              Sisa {formatCurrency(po.remainingAmount)}
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </SectionCard>
             </section>
           ) : null}
         </>
       ) : null}
+    </div>
+  );
+}
+
+function MiniStat({
+  label,
+  value,
+  hint,
+  tone = "neutral",
+}: {
+  label: string;
+  value: string;
+  hint: string;
+  tone?: "neutral" | "warning";
+}) {
+  return (
+    <div className="rounded-xl border border-border bg-card px-4 py-3.5 shadow-[var(--shadow-card)]">
+      <p className="text-[11px] font-medium text-muted-foreground">{label}</p>
+      <p className="mt-1.5 truncate text-lg font-semibold tracking-tight text-foreground tabular-nums">
+        {value}
+      </p>
+      <p
+        className={
+          tone === "warning"
+            ? "mt-0.5 text-[11px] text-[#96651f] tabular-nums"
+            : "mt-0.5 text-[11px] text-muted-foreground tabular-nums"
+        }
+      >
+        {hint}
+      </p>
+    </div>
+  );
+}
+
+function DashboardSkeleton() {
+  return (
+    <div className="space-y-5">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, idx) => (
+          <Skeleton key={idx} className="h-[112px] rounded-xl" />
+        ))}
+      </div>
+      <Skeleton className="h-[118px] rounded-xl" />
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+        <Skeleton className="h-[340px] rounded-xl" />
+        <Skeleton className="h-[340px] rounded-xl" />
+      </div>
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Skeleton className="h-[300px] rounded-xl" />
+        <Skeleton className="h-[300px] rounded-xl" />
+      </div>
+      <Skeleton className="h-[300px] rounded-xl" />
     </div>
   );
 }

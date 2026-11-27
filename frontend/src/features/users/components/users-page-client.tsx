@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  AlertCircle,
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
@@ -24,6 +23,11 @@ import {
   X,
 } from "lucide-react";
 
+import { EmptyState } from "@/components/shared/empty-state";
+import { ErrorState } from "@/components/shared/error-state";
+import { FilterPanel } from "@/components/shared/filter-panel";
+import { PageHeader } from "@/components/shared/page-header";
+import { StatCard } from "@/components/shared/stat-card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -64,19 +68,20 @@ import { DeleteUserDialog } from "./delete-user-dialog";
 import { ResetPasswordDialog } from "./reset-password-dialog";
 import { UserFormDialog } from "./user-form-dialog";
 
-const roleBadgeStyles: Record<UserRole, { label: string; className: string }> =
-  {
-    ADMIN: {
-      label: "Admin",
-      className:
-        "border-primary/30 bg-primary/10 text-primary font-semibold",
-    },
-    CASHIER: {
-      label: "Kasir",
-      className:
-        "border-amber-700/25 bg-amber-500/10 text-amber-800 dark:text-amber-300 font-medium",
-    },
-  };
+const roleBadgeStyles: Record<
+  UserRole,
+  { label: string; variant: "outline" | "muted"; className?: string }
+> = {
+  ADMIN: {
+    label: "Admin",
+    variant: "outline",
+    className: "border-primary/25 bg-primary/[0.06] text-primary",
+  },
+  CASHIER: {
+    label: "Kasir",
+    variant: "muted",
+  },
+};
 
 export function UsersPageClient() {
   const { user: currentUser } = useAuth();
@@ -152,31 +157,33 @@ export function UsersPageClient() {
     return () => {
       active = false;
     };
-  }, [isAdmin, debouncedSearch, roleFilter, statusFilter, page, pageSize, refreshKey]);
+  }, [
+    isAdmin,
+    debouncedSearch,
+    roleFilter,
+    statusFilter,
+    page,
+    pageSize,
+    refreshKey,
+  ]);
 
   if (!isAdmin) {
     return (
-      <div className="flex flex-col items-center justify-center gap-4 rounded-2xl border bg-card px-6 py-16 text-center shadow-xs">
-        <div className="flex size-14 items-center justify-center rounded-full bg-destructive/10 text-destructive">
-          <AlertCircle className="size-7" aria-hidden="true" />
-        </div>
-        <div className="space-y-1">
-          <h2 className="text-lg font-semibold">
-            Akses Terbatas (Khusus Admin)
-          </h2>
-          <p className="max-w-md text-xs leading-5 text-muted-foreground">
-            Halaman Manajemen Pengguna GANZU BAKERY hanya dapat diakses oleh
-            Administrator. Akun Kasir hanya memiliki akses ke fitur operasional
-            toko.
-          </p>
-        </div>
-        <Button asChild variant="outline" size="sm" className="gap-1.5">
-          <Link href="/dashboard">
-            <ArrowLeft className="size-4" aria-hidden="true" />
-            Kembali ke Dashboard
-          </Link>
-        </Button>
-      </div>
+      <EmptyState
+        icon={Shield}
+        tone="warning"
+        title="Akses Terbatas (Khusus Admin)"
+        description="Halaman Manajemen Pengguna GANZU BAKERY hanya dapat diakses oleh Administrator. Akun Kasir hanya memiliki akses ke fitur operasional toko."
+        action={
+          <Button asChild variant="outline" size="sm">
+            <Link href="/dashboard">
+              <ArrowLeft aria-hidden="true" />
+              Kembali ke Dashboard
+            </Link>
+          </Button>
+        }
+        className="min-h-[320px] bg-card"
+      />
     );
   }
 
@@ -324,54 +331,46 @@ export function UsersPageClient() {
 
   return (
     <div className="space-y-5">
-      {/* Header */}
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">
-            GANZU BAKERY · Administrasi
-          </p>
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <h2 className="font-serif text-2xl font-bold tracking-tight sm:text-3xl">
-              Manajemen Pengguna
-            </h2>
-            <Badge variant="outline" className="gap-1 text-[11px]">
-              <Shield className="size-3 text-primary" aria-hidden="true" />
-              Admin Only
-            </Badge>
-          </div>
-          <p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted-foreground">
-            Kelola akun Admin dan Kasir GANZU BAKERY. Atur peran, status aktif,
-            dan reset password staf toko.
-          </p>
-        </div>
+      <PageHeader
+        eyebrow="Administrasi"
+        title="Manajemen Pengguna"
+        badge={
+          <Badge variant="outline" className="gap-1 border-primary/25 text-primary">
+            <Shield aria-hidden="true" />
+            Admin Only
+          </Badge>
+        }
+        description="Kelola akun Admin dan Kasir GANZU BAKERY. Atur peran, status aktif, dan reset password staf toko."
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={refresh}
+              disabled={loading}
+            >
+              {loading ? (
+                <LoaderCircle className="animate-spin" aria-hidden="true" />
+              ) : (
+                <RefreshCw aria-hidden="true" />
+              )}
+              Muat Ulang
+            </Button>
+            <Button type="button" size="sm" onClick={openCreateDialog}>
+              <Plus aria-hidden="true" />
+              Tambah Pengguna
+            </Button>
+          </>
+        }
+      />
 
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={refresh}
-            disabled={loading}
-          >
-            {loading ? (
-              <LoaderCircle className="animate-spin" aria-hidden="true" />
-            ) : (
-              <RefreshCw aria-hidden="true" />
-            )}
-            Muat Ulang
-          </Button>
-          <Button type="button" size="sm" onClick={openCreateDialog}>
-            <Plus aria-hidden="true" />
-            Tambah Pengguna
-          </Button>
-        </div>
-      </header>
-
-      {/* Peringatan isolasi DB jika BAKERY_DATABASE_URL belum aktif */}
       {meta?.bakeryDatabaseReady === false ? (
         <Alert>
           <Info aria-hidden="true" />
-          <AlertTitle>Mode Pratinjau Baca-Saja (Database Hotel Terlindungi)</AlertTitle>
+          <AlertTitle>
+            Mode Pratinjau Baca-Saja (Database Hotel Terlindungi)
+          </AlertTitle>
           <AlertDescription>
             <code>BAKERY_DATABASE_URL</code> belum dikonfigurasi di{" "}
             <code>backend/.env</code>. Daftar akun ditampilkan dalam mode baca
@@ -381,64 +380,43 @@ export function UsersPageClient() {
         </Alert>
       ) : null}
 
-      {/* Summary Cards */}
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <Users className="size-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">Total Akun</p>
-            <p className="text-lg font-semibold leading-tight tabular-nums">
-              {formatNumber(summary.totalUsers)}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-primary/15 text-primary">
-            <ShieldCheck className="size-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">Admin Aktif</p>
-            <p className="text-lg font-semibold leading-tight tabular-nums">
-              {formatNumber(summary.activeAdmins)}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-300">
-            <UserCheck className="size-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">Kasir Aktif</p>
-            <p className="text-lg font-semibold leading-tight tabular-nums">
-              {formatNumber(summary.activeCashiers)}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-            <UserX className="size-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">Akun Nonaktif</p>
-            <p className="text-lg font-semibold leading-tight tabular-nums">
-              {formatNumber(summary.inactiveUsers)}
-            </p>
-          </div>
-        </div>
+        <StatCard
+          label="Total Akun"
+          value={formatNumber(summary.totalUsers)}
+          hint="Seluruh akun terdaftar"
+          icon={Users}
+          tone="brand"
+        />
+        <StatCard
+          label="Admin Aktif"
+          value={formatNumber(summary.activeAdmins)}
+          hint="Akses penuh manajemen"
+          icon={ShieldCheck}
+          tone="success"
+        />
+        <StatCard
+          label="Kasir Aktif"
+          value={formatNumber(summary.activeCashiers)}
+          hint="Akses operasional POS"
+          icon={UserCheck}
+          tone="neutral"
+        />
+        <StatCard
+          label="Akun Nonaktif"
+          value={formatNumber(summary.inactiveUsers)}
+          hint="Tidak dapat masuk sistem"
+          icon={UserX}
+          tone="neutral"
+        />
       </section>
 
-      {/* Filter Bar */}
-      <div className="rounded-xl border bg-card p-4 shadow-xs">
+      <FilterPanel>
         <div className="grid gap-3 md:grid-cols-[minmax(0,1.4fr)_180px_180px_auto]">
           <div className="space-y-1.5">
             <Label
               htmlFor="user-search"
-              className="text-xs text-muted-foreground"
+              className="text-[11px] text-muted-foreground"
             >
               Cari pengguna
             </Label>
@@ -463,7 +441,7 @@ export function UsersPageClient() {
           <div className="space-y-1.5">
             <Label
               htmlFor="user-role-filter"
-              className="text-xs text-muted-foreground"
+              className="text-[11px] text-muted-foreground"
             >
               Peran
             </Label>
@@ -484,7 +462,7 @@ export function UsersPageClient() {
           <div className="space-y-1.5">
             <Label
               htmlFor="user-status-filter"
-              className="text-xs text-muted-foreground"
+              className="text-[11px] text-muted-foreground"
             >
               Status
             </Label>
@@ -520,22 +498,16 @@ export function UsersPageClient() {
             </Button>
           </div>
         </div>
-      </div>
+      </FilterPanel>
 
-      {/* Error State */}
       {error ? (
-        <Alert variant="destructive">
-          <AlertTitle>Gagal memuat pengguna</AlertTitle>
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-            <span>{error}</span>
-            <Button type="button" variant="outline" size="sm" onClick={refresh}>
-              Coba Lagi
-            </Button>
-          </AlertDescription>
-        </Alert>
+        <ErrorState
+          title="Gagal memuat pengguna"
+          description={error}
+          onRetry={refresh}
+        />
       ) : null}
 
-      {/* Content */}
       {loading && users.length === 0 ? (
         <div className="space-y-3">
           <Skeleton className="h-14 w-full rounded-xl" />
@@ -543,23 +515,44 @@ export function UsersPageClient() {
           <Skeleton className="h-14 w-full rounded-xl" />
         </div>
       ) : users.length === 0 ? (
-        <div className="rounded-xl border border-dashed bg-card px-6 py-14 text-center">
-          <span className="mx-auto flex size-12 items-center justify-center rounded-full bg-secondary text-primary">
-            <Users className="size-5" aria-hidden="true" />
-          </span>
-          <h3 className="mt-3 text-sm font-semibold">
-            {hasFilters ? "Tidak ada pengguna yang cocok" : "Belum ada pengguna"}
-          </h3>
-          <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-muted-foreground">
-            {hasFilters
+        <EmptyState
+          icon={Users}
+          title={
+            hasFilters ? "Tidak ada pengguna yang cocok" : "Belum ada pengguna"
+          }
+          description={
+            hasFilters
               ? "Ubah kata kunci pencarian atau reset filter untuk melihat seluruh akun."
-              : "Tambahkan akun Admin atau Kasir untuk mulai mengoperasikan GANZU BAKERY POS."}
-          </p>
-        </div>
+              : "Tambahkan akun Admin atau Kasir untuk mulai mengoperasikan GANZU BAKERY POS."
+          }
+          action={
+            hasFilters ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setSearch("");
+                  setRoleFilter("");
+                  setStatusFilter("");
+                  setPage(1);
+                }}
+              >
+                <X aria-hidden="true" />
+                Reset Filter
+              </Button>
+            ) : (
+              <Button type="button" size="sm" onClick={openCreateDialog}>
+                <Plus aria-hidden="true" />
+                Tambah Pengguna
+              </Button>
+            )
+          }
+        />
       ) : (
         <>
-          {/* Desktop Table */}
-          <div className="hidden overflow-x-auto rounded-xl border bg-card shadow-xs md:block">
+          {/* Desktop table */}
+          <div className="hidden overflow-x-auto rounded-xl border border-border bg-card md:block">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -594,28 +587,16 @@ export function UsersPageClient() {
                       </TableCell>
                       <TableCell>
                         <Badge
-                          variant="outline"
+                          variant={roleBadge.variant}
                           className={roleBadge.className}
                         >
                           {roleBadge.label}
                         </Badge>
                       </TableCell>
                       <TableCell>
-                        {item.isActive ? (
-                          <Badge
-                            variant="outline"
-                            className="border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                          >
-                            Aktif
-                          </Badge>
-                        ) : (
-                          <Badge
-                            variant="outline"
-                            className="text-muted-foreground"
-                          >
-                            Nonaktif
-                          </Badge>
-                        )}
+                        <Badge variant={item.isActive ? "success" : "muted"}>
+                          {item.isActive ? "Aktif" : "Nonaktif"}
+                        </Badge>
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground">
                         {formatDateOnly(item.createdAt)}
@@ -679,7 +660,7 @@ export function UsersPageClient() {
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="size-8 text-destructive hover:text-destructive"
+                            className="size-8 text-danger hover:text-danger"
                             disabled={isSelf}
                             onClick={() => {
                               setDeleteTarget(item);
@@ -700,7 +681,7 @@ export function UsersPageClient() {
             </Table>
           </div>
 
-          {/* Tablet / Mobile Cards */}
+          {/* Tablet / mobile cards */}
           <div className="space-y-3 md:hidden">
             {users.map((item) => {
               const isSelf = item.id === currentUser?.id;
@@ -709,7 +690,7 @@ export function UsersPageClient() {
               return (
                 <div
                   key={item.id}
-                  className="rounded-xl border bg-card p-4 shadow-xs"
+                  className="rounded-xl border border-border bg-card p-4 shadow-[var(--shadow-card)]"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -725,14 +706,19 @@ export function UsersPageClient() {
                         {item.email}
                       </p>
                     </div>
-                    <Badge variant="outline" className={roleBadge.className}>
+                    <Badge
+                      variant={roleBadge.variant}
+                      className={roleBadge.className}
+                    >
                       {roleBadge.label}
                     </Badge>
                   </div>
 
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <span>{item.isActive ? "Aktif" : "Nonaktif"}</span>
+                      <Badge variant={item.isActive ? "success" : "muted"}>
+                        {item.isActive ? "Aktif" : "Nonaktif"}
+                      </Badge>
                       <span>·</span>
                       <span>{formatDateOnly(item.createdAt)}</span>
                     </div>
@@ -780,7 +766,7 @@ export function UsersPageClient() {
 
           {/* Pagination */}
           {meta && meta.totalPages > 1 ? (
-            <div className="flex items-center justify-between rounded-xl border bg-card px-4 py-3 text-xs">
+            <div className="flex items-center justify-between rounded-xl border border-border bg-card px-4 py-3 text-xs">
               <span className="text-muted-foreground">
                 Halaman {meta.page} dari {meta.totalPages} ({meta.total} akun)
               </span>
@@ -811,7 +797,6 @@ export function UsersPageClient() {
         </>
       )}
 
-      {/* Dialogs */}
       <UserFormDialog
         open={formOpen}
         onOpenChange={setFormOpen}

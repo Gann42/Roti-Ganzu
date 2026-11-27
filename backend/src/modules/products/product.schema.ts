@@ -31,9 +31,11 @@ const optionalImageUrlSchema = z
   .refine(
     (val) =>
       val === null ||
-      val.startsWith("/uploads/products/") ||
+      ((val.startsWith("/uploads/products/") ||
+        val.startsWith("/products/")) &&
+        !val.includes("..")) ||
       /^https?:\/\/.+/i.test(val),
-    "URL gambar harus berupa hasil unggahan (/uploads/products/...) atau URL http(s) yang valid",
+    "URL gambar harus berupa aset /products/..., hasil unggahan /uploads/products/..., atau URL http(s) yang valid",
   );
 
 export const stockFilterSchema = z.enum(["all", "available", "low", "out"]);

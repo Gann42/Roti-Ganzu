@@ -17,7 +17,11 @@ import {
   X,
 } from "lucide-react";
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { EmptyState } from "@/components/shared/empty-state";
+import { ErrorState } from "@/components/shared/error-state";
+import { FilterPanel } from "@/components/shared/filter-panel";
+import { PageHeader } from "@/components/shared/page-header";
+import { StatCard } from "@/components/shared/stat-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -48,21 +52,19 @@ const methodBadgeStyles: Record<
 > = {
   CASH: {
     label: "Cash",
-    className:
-      "border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+    className: "border-success/20 bg-success/10 text-success",
   },
   TRANSFER: {
     label: "Transfer",
-    className: "border-sky-600/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+    className: "border-border bg-muted text-muted-foreground",
   },
   QRIS: {
     label: "QRIS",
-    className: "border-primary/35 bg-primary/10 text-primary",
+    className: "border-primary/25 bg-primary/[0.06] text-primary",
   },
   DEBIT: {
     label: "Debit",
-    className:
-      "border-amber-600/35 bg-amber-500/15 text-amber-800 dark:text-amber-300",
+    className: "border-warning/25 bg-warning/10 text-[#96651f]",
   },
 };
 
@@ -159,114 +161,77 @@ export function TransactionsPageClient() {
 
   return (
     <div className="space-y-5">
-      {/* Header */}
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">
-            GANZU BAKERY · Penjualan
-          </p>
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <h2 className="font-serif text-2xl font-bold tracking-tight sm:text-3xl">
-              Riwayat Transaksi
-            </h2>
-            <Badge variant="outline" className="text-[11px]">
-              {isAdmin ? "Semua Kasir · Admin" : "Transaksi Saya · Kasir"}
-            </Badge>
-          </div>
-          <p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted-foreground">
-            {isAdmin
-              ? "Pantau seluruh transaksi penjualan GANZU BAKERY, filter berdasarkan tanggal dan metode pembayaran, serta cetak ulang struk."
-              : "Lihat daftar transaksi yang Anda proses dan cetak ulang struk pembelian pelanggan."}
-          </p>
-        </div>
+      <PageHeader
+        title="Riwayat Transaksi"
+        eyebrow="Penjualan"
+        description={
+          isAdmin
+            ? "Pantau seluruh transaksi penjualan GANZU BAKERY, filter berdasarkan tanggal dan metode pembayaran, serta cetak ulang struk."
+            : "Lihat daftar transaksi yang Anda proses dan cetak ulang struk pembelian pelanggan."
+        }
+        badge={
+          <Badge variant="muted">
+            {isAdmin ? "Semua Kasir · Admin" : "Transaksi Saya · Kasir"}
+          </Badge>
+        }
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={refresh}
+              disabled={loading}
+            >
+              {loading ? (
+                <LoaderCircle className="animate-spin" aria-hidden="true" />
+              ) : (
+                <RefreshCw aria-hidden="true" />
+              )}
+              Muat Ulang
+            </Button>
+            <Button asChild size="sm">
+              <Link href="/dashboard/pos">
+                <ShoppingBag aria-hidden="true" />
+                Buka POS Kasir
+              </Link>
+            </Button>
+          </>
+        }
+      />
 
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={refresh}
-            disabled={loading}
-          >
-            {loading ? (
-              <LoaderCircle className="animate-spin" aria-hidden="true" />
-            ) : (
-              <RefreshCw aria-hidden="true" />
-            )}
-            Muat Ulang
-          </Button>
-          <Button asChild size="sm">
-            <Link href="/dashboard/pos">
-              <ShoppingBag aria-hidden="true" />
-              Buka POS Kasir
-            </Link>
-          </Button>
-        </div>
-      </header>
-
-      {/* KPI Summary Cards */}
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <Receipt className="size-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">Total Transaksi</p>
-            <p className="text-lg font-semibold leading-tight tabular-nums">
-              {formatNumber(summary.totalTransactions)}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-            <CircleDollarSign className="size-4" aria-hidden="true" />
-          </span>
-          <div className="min-w-0">
-            <p className="text-[11px] text-muted-foreground">
-              Total Pendapatan
-            </p>
-            <p className="truncate text-lg font-semibold leading-tight tabular-nums">
-              {formatCurrency(summary.totalRevenue)}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-amber-500/15 text-amber-800 dark:text-amber-300">
-            <ShoppingBag className="size-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">Item Terjual</p>
-            <p className="text-lg font-semibold leading-tight tabular-nums">
-              {formatNumber(summary.totalItemsSold)}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-secondary text-primary">
-            {topMethod?.method === "CASH" ? (
-              <Banknote className="size-4" aria-hidden="true" />
-            ) : (
-              <CreditCard className="size-4" aria-hidden="true" />
-            )}
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">
-              Metode Terbanyak
-            </p>
-            <p className="text-lg font-semibold leading-tight">
-              {topMethod && topMethod.count > 0
-                ? `${methodBadgeStyles[topMethod.method].label} (${topMethod.count})`
-                : "—"}
-            </p>
-          </div>
-        </div>
+        <StatCard
+          label="Total Transaksi"
+          value={formatNumber(summary.totalTransactions)}
+          icon={Receipt}
+          tone="brand"
+        />
+        <StatCard
+          label="Total Pendapatan"
+          value={formatCurrency(summary.totalRevenue)}
+          icon={CircleDollarSign}
+          tone="success"
+        />
+        <StatCard
+          label="Item Terjual"
+          value={formatNumber(summary.totalItemsSold)}
+          icon={ShoppingBag}
+          tone="warning"
+        />
+        <StatCard
+          label="Metode Terbanyak"
+          value={
+            topMethod && topMethod.count > 0
+              ? `${methodBadgeStyles[topMethod.method].label} (${topMethod.count})`
+              : "—"
+          }
+          icon={topMethod?.method === "CASH" ? Banknote : CreditCard}
+          tone="neutral"
+        />
       </section>
 
-      {/* Filter Bar */}
-      <div className="rounded-xl border bg-card p-4 shadow-xs">
+      <FilterPanel>
         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_160px_150px_150px_auto]">
           <div className="space-y-1.5">
             <Label
@@ -368,13 +333,14 @@ export function TransactionsPageClient() {
             </Button>
           </div>
         </div>
-      </div>
+      </FilterPanel>
 
       {error ? (
-        <Alert variant="destructive">
-          <AlertTitle>Gagal memuat transaksi</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
+        <ErrorState
+          title="Gagal memuat transaksi"
+          description={error}
+          onRetry={refresh}
+        />
       ) : null}
 
       {/* Table / Empty State */}
@@ -385,33 +351,33 @@ export function TransactionsPageClient() {
           <Skeleton className="h-14 w-full rounded-xl" />
         </div>
       ) : sales.length === 0 ? (
-        <div className="rounded-xl border border-dashed bg-card px-6 py-14 text-center">
-          <span className="mx-auto flex size-12 items-center justify-center rounded-full bg-secondary text-primary">
-            <Receipt className="size-5" aria-hidden="true" />
-          </span>
-          <h3 className="mt-3 text-sm font-semibold">
-            {hasFilters
+        <EmptyState
+          icon={Receipt}
+          title={
+            hasFilters
               ? "Tidak ada transaksi yang cocok"
-              : "Belum ada transaksi penjualan"}
-          </h3>
-          <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-muted-foreground">
-            {hasFilters
+              : "Belum ada transaksi penjualan"
+          }
+          description={
+            hasFilters
               ? "Ubah filter tanggal, metode pembayaran, atau kata kunci pencarian."
-              : "Mulai transaksi pertama melalui halaman POS Kasir GANZU BAKERY."}
-          </p>
-          {!hasFilters ? (
-            <Button asChild size="sm" className="mt-4">
-              <Link href="/dashboard/pos">
-                <ShoppingBag aria-hidden="true" />
-                Mulai Transaksi POS
-              </Link>
-            </Button>
-          ) : null}
-        </div>
+              : "Mulai transaksi pertama melalui halaman POS Kasir GANZU BAKERY."
+          }
+          action={
+            !hasFilters ? (
+              <Button asChild size="sm">
+                <Link href="/dashboard/pos">
+                  <ShoppingBag aria-hidden="true" />
+                  Mulai Transaksi POS
+                </Link>
+              </Button>
+            ) : null
+          }
+        />
       ) : (
         <>
           {/* Desktop & Tablet Table */}
-          <div className="hidden overflow-x-auto rounded-xl border bg-card shadow-xs md:block">
+          <div className="hidden overflow-x-auto rounded-xl border border-border bg-card shadow-[var(--shadow-card)] md:block">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -496,7 +462,7 @@ export function TransactionsPageClient() {
               return (
                 <div
                   key={sale.id}
-                  className="rounded-xl border bg-card p-4 shadow-xs"
+                  className="rounded-xl border border-border bg-card p-4 shadow-[var(--shadow-card)]"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
@@ -540,7 +506,7 @@ export function TransactionsPageClient() {
 
           {/* Pagination */}
           {meta && meta.totalPages > 1 ? (
-            <div className="flex items-center justify-between rounded-xl border bg-card px-4 py-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-xs shadow-[var(--shadow-card)]">
               <span className="text-muted-foreground">
                 Halaman {meta.page} dari {meta.totalPages} ({meta.total}{" "}
                 transaksi)

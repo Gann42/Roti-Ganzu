@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  AlertCircle,
   ArrowLeft,
   Ban,
   ChevronLeft,
@@ -23,6 +22,11 @@ import {
   X,
 } from "lucide-react";
 
+import { EmptyState } from "@/components/shared/empty-state";
+import { ErrorState } from "@/components/shared/error-state";
+import { FilterPanel } from "@/components/shared/filter-panel";
+import { PageHeader } from "@/components/shared/page-header";
+import { StatCard } from "@/components/shared/stat-card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -30,6 +34,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Table,
   TableBody,
@@ -439,110 +444,75 @@ export function PurchasesPageClient() {
 
   return (
     <div className="space-y-6">
-      {/* Header Halaman */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-            Pembelian & Penerimaan Barang
-          </h1>
-          <p className="max-w-2xl text-sm text-muted-foreground">
-            Kelola pesanan pembelian bahan baku ke supplier, penerimaan barang
-            (parsial/penuh), serta pencatatan pembayaran tagihan.
-          </p>
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2 lg:flex-nowrap">
-          <Button
-            asChild
-            variant="outline"
-            size="sm"
-            className="gap-1.5 whitespace-nowrap"
-          >
-            <Link href="/dashboard/suppliers">
-              <Truck className="size-4 shrink-0" aria-hidden="true" />
-              Kelola Supplier
-            </Link>
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={refresh}
-            disabled={loading}
-            className="gap-1.5 whitespace-nowrap"
-          >
-            <RefreshCw
-              className={`size-4 shrink-0 ${loading ? "animate-spin" : ""}`}
-              aria-hidden="true"
-            />
-            Muat Ulang
-          </Button>
-          <Button
-            size="sm"
-            onClick={openCreateDialog}
-            className="gap-1.5 whitespace-nowrap"
-          >
-            <Plus className="size-4 shrink-0" aria-hidden="true" />
-            Buat Pembelian
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Pembelian & Penerimaan Barang"
+        eyebrow="Pengadaan"
+        description="Kelola pesanan pembelian bahan baku ke supplier, penerimaan barang (parsial/penuh), serta pencatatan pembayaran tagihan."
+        actions={
+          <>
+            <Button asChild variant="outline" size="sm" className="whitespace-nowrap">
+              <Link href="/dashboard/suppliers">
+                <Truck aria-hidden="true" />
+                Kelola Supplier
+              </Link>
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={refresh}
+              disabled={loading}
+              className="whitespace-nowrap"
+            >
+              <RefreshCw
+                className={loading ? "animate-spin" : undefined}
+                aria-hidden="true"
+              />
+              Muat Ulang
+            </Button>
+            <Button
+              size="sm"
+              onClick={openCreateDialog}
+              className="whitespace-nowrap"
+            >
+              <Plus aria-hidden="true" />
+              Buat Pembelian
+            </Button>
+          </>
+        }
+      />
 
-      {/* Ringkasan KPI Pembelian */}
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border bg-card p-4 shadow-xs">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Total Pembelian Bulan Ini</span>
-            <ClipboardList className="size-4 text-primary" aria-hidden="true" />
-          </div>
-          <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums">
-            {formatCurrency(summary?.monthlyTotalAmount ?? 0)}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-            {formatNumber(summary?.monthlyPurchaseCount ?? 0)} transaksi bulan ini
-          </p>
-        </div>
-
-        <div className="rounded-xl border bg-card p-4 shadow-xs">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Total Pembelian Aktif</span>
-            <PackageCheck className="size-4 text-primary" aria-hidden="true" />
-          </div>
-          <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums">
-            {formatNumber(summary?.totalPurchaseCount ?? 0)} PO
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Tidak termasuk transaksi dibatalkan
-          </p>
-        </div>
-
-        <div className="rounded-xl border bg-card p-4 shadow-xs">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Pembelian Belum Lunas</span>
-            <Wallet className="size-4 text-amber-700" aria-hidden="true" />
-          </div>
-          <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums">
-            {formatNumber(summary?.unpaidPurchaseCount ?? 0)} PO
-          </p>
-          <p className="mt-1 text-xs text-amber-800 dark:text-amber-300 tabular-nums">
-            Sisa tagihan: {formatCurrency(summary?.totalRemainingPayable ?? 0)}
-          </p>
-        </div>
-
-        <div className="rounded-xl border bg-card p-4 shadow-xs">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Supplier Aktif</span>
-            <Truck className="size-4 text-emerald-700" aria-hidden="true" />
-          </div>
-          <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums">
-            {formatNumber(summary?.activeSupplierCount ?? 0)} supplier
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Terdaftar untuk pengadaan bahan baku
-          </p>
-        </div>
+      <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <StatCard
+          label="Total Pembelian Bulan Ini"
+          value={formatCurrency(summary?.monthlyTotalAmount ?? 0)}
+          hint={`${formatNumber(summary?.monthlyPurchaseCount ?? 0)} transaksi bulan ini`}
+          icon={ClipboardList}
+          tone="brand"
+        />
+        <StatCard
+          label="Total Pembelian Aktif"
+          value={`${formatNumber(summary?.totalPurchaseCount ?? 0)} PO`}
+          hint="Tidak termasuk transaksi dibatalkan"
+          icon={PackageCheck}
+          tone="success"
+        />
+        <StatCard
+          label="Pembelian Belum Lunas"
+          value={`${formatNumber(summary?.unpaidPurchaseCount ?? 0)} PO`}
+          hint={`Sisa tagihan: ${formatCurrency(summary?.totalRemainingPayable ?? 0)}`}
+          icon={Wallet}
+          tone="warning"
+        />
+        <StatCard
+          label="Supplier Aktif"
+          value={`${formatNumber(summary?.activeSupplierCount ?? 0)} supplier`}
+          hint="Terdaftar untuk pengadaan bahan baku"
+          icon={Truck}
+          tone="neutral"
+        />
       </section>
 
-      {/* Filter & Pencarian Riwayat Pembelian */}
-      <section className="rounded-xl border bg-card p-4 shadow-xs">
+      <FilterPanel>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-12">
           <div className="space-y-1.5 sm:col-span-2 lg:col-span-5">
             <Label
@@ -696,18 +666,32 @@ export function PurchasesPageClient() {
             </div>
           ) : null}
         </div>
-      </section>
+      </FilterPanel>
 
       {error ? (
-        <Alert variant="destructive">
-          <AlertCircle className="size-4" aria-hidden="true" />
-          <AlertTitle>Gagal Memuat Data</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
+        <ErrorState
+          title="Gagal memuat data pembelian"
+          description={error}
+          onRetry={refresh}
+        />
       ) : null}
 
-      {/* Tabel Riwayat Pembelian */}
-      <section className="overflow-hidden rounded-xl border bg-card shadow-xs">
+      {!loading && purchases.length === 0 ? (
+        <EmptyState
+          icon={ClipboardList}
+          title={
+            hasActiveFilter
+              ? "Tidak ada pembelian yang cocok"
+              : "Belum ada transaksi pembelian"
+          }
+          description={
+            hasActiveFilter
+              ? "Ubah filter supplier, status, atau rentang tanggal untuk menampilkan data pembelian."
+              : "Buat pesanan pembelian pertama untuk mulai mencatat pengadaan bahan baku dari supplier."
+          }
+        />
+      ) : (
+      <section className="overflow-hidden rounded-xl border border-border bg-card shadow-[var(--shadow-card)]">
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
@@ -730,15 +714,6 @@ export function PurchasesPageClient() {
                     </TableCell>
                   </TableRow>
                 ))
-              ) : purchases.length === 0 ? (
-                <TableRow>
-                  <TableCell
-                    colSpan={7}
-                    className="py-10 text-center text-sm text-muted-foreground"
-                  >
-                    Belum ada data pembelian sesuai filter yang dipilih.
-                  </TableCell>
-                </TableRow>
               ) : (
                 purchases.map((p) => {
                   const canEdit =
@@ -792,11 +767,11 @@ export function PurchasesPageClient() {
                           {formatCurrency(p.totalAmount)}
                         </p>
                         {p.remainingAmount > 0 && p.status !== "CANCELLED" ? (
-                          <p className="text-xs text-amber-800 dark:text-amber-300">
+                          <p className="text-xs text-[#96651f]">
                             Sisa: {formatCurrency(p.remainingAmount)}
                           </p>
                         ) : p.paymentStatus === "PAID" ? (
-                          <p className="text-xs text-emerald-700">Lunas</p>
+                          <p className="text-xs text-success">Lunas</p>
                         ) : null}
                       </TableCell>
 
@@ -888,7 +863,7 @@ export function PurchasesPageClient() {
                               size="icon"
                               title="Batalkan Pembelian"
                               onClick={() => openCancelDialog(p)}
-                              className="size-8 text-muted-foreground hover:text-destructive"
+                              className="size-8 text-muted-foreground hover:text-danger"
                             >
                               <Ban className="size-4" aria-hidden="true" />
                             </Button>
@@ -935,6 +910,7 @@ export function PurchasesPageClient() {
           </div>
         ) : null}
       </section>
+      )}
 
       {/* Dialog Buat / Edit Pembelian */}
       <PurchaseFormDialog
@@ -1000,14 +976,13 @@ export function PurchasesPageClient() {
           ) : null}
           <div className="space-y-1.5">
             <Label htmlFor="cancel-reason">Alasan Pembatalan *</Label>
-            <textarea
+            <Textarea
               id="cancel-reason"
               rows={3}
               value={cancelReason}
               onChange={(e) => setCancelReason(e.target.value)}
               disabled={cancelSubmitting}
               placeholder="Tuliskan alasan pembatalan pembelian..."
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           </div>
           <div className="flex justify-end gap-2">

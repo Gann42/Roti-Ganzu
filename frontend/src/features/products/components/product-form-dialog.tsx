@@ -233,10 +233,11 @@ function ProductFormContent({
     if (
       trimmedImage &&
       !trimmedImage.startsWith("/uploads/products/") &&
+      !trimmedImage.startsWith("/products/") &&
       !/^https?:\/\/.+/i.test(trimmedImage)
     ) {
       nextErrors.imageUrl =
-        "URL gambar harus berupa hasil unggahan atau URL http(s) yang valid.";
+        "URL gambar harus berupa aset /products/..., hasil unggahan /uploads/products/..., atau URL http(s) yang valid.";
     }
 
     setFieldErrors(nextErrors);
@@ -297,12 +298,12 @@ function ProductFormContent({
         ) : null}
 
         {/* Upload Gambar Produk */}
-        <div className="rounded-xl border border-border/80 bg-secondary/35 p-3.5">
+        <div className="rounded-lg border border-border/80 bg-muted/35 p-3.5">
           <Label className="text-xs font-medium text-foreground">
             Gambar produk (opsional)
           </Label>
           <div className="mt-2.5 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-card">
+            <div className="flex aspect-[4/3] w-28 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-card">
               {previewSrc ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
@@ -362,7 +363,7 @@ function ProductFormContent({
                   setImageUrl(e.target.value);
                   clearError("imageUrl");
                 }}
-                placeholder="Atau tempel URL gambar https://... (JPG/PNG/WEBP maks. 2 MB)"
+                placeholder="Atau tempel path /products/... atau URL https://... (JPG/PNG/WEBP maks. 2 MB)"
                 disabled={submitting || uploadingImage}
                 className="h-8 text-xs"
               />

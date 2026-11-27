@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Croissant,
+  Eye,
   Info,
   LoaderCircle,
   PackageX,
@@ -21,7 +22,12 @@ import {
   X,
 } from "lucide-react";
 
+import { EmptyState } from "@/components/shared/empty-state";
+import { ErrorState } from "@/components/shared/error-state";
+import { FilterPanel } from "@/components/shared/filter-panel";
+import { PageHeader } from "@/components/shared/page-header";
 import { ProductImage } from "@/components/shared/product-image";
+import { StatCard } from "@/components/shared/stat-card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -62,6 +68,7 @@ import {
   updateProductStatus,
 } from "../api/products-api";
 import { DeleteProductDialog } from "./delete-product-dialog";
+import { ProductDetailDialog } from "./product-detail-dialog";
 import { ProductFormDialog } from "./product-form-dialog";
 
 function ProductThumb({
@@ -74,7 +81,7 @@ function ProductThumb({
   categoryName?: string | null;
 }) {
   return (
-    <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-secondary/50">
+    <div className="flex h-11 w-[60px] shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/80 bg-muted/35">
       <ProductImage
         imageUrl={imageUrl}
         name={name}
@@ -88,10 +95,7 @@ function ProductThumb({
 function ProductTypeBadge({ productType }: { productType: ProductType }) {
   if (productType === "RAW_MATERIAL") {
     return (
-      <Badge
-        variant="outline"
-        className="w-fit gap-1 border-amber-700/35 bg-amber-500/15 text-amber-900 dark:text-amber-300"
-      >
+      <Badge variant="warning" className="w-fit gap-1">
         <Wheat className="size-3" aria-hidden="true" />
         Bahan Baku
       </Badge>
@@ -99,10 +103,7 @@ function ProductTypeBadge({ productType }: { productType: ProductType }) {
   }
 
   return (
-    <Badge
-      variant="outline"
-      className="w-fit gap-1 border-primary/30 bg-primary/10 text-primary"
-    >
+    <Badge variant="outline" className="w-fit gap-1 border-primary/25 bg-primary/[0.06] text-primary">
       <Croissant className="size-3" aria-hidden="true" />
       Produk Jadi
     </Badge>
@@ -112,10 +113,7 @@ function ProductTypeBadge({ productType }: { productType: ProductType }) {
 function StockBadge({ product }: { product: ProductItem }) {
   if (product.stock === 0) {
     return (
-      <Badge
-        variant="outline"
-        className="border-destructive/35 bg-destructive/10 text-destructive tabular-nums"
-      >
+      <Badge variant="danger" className="tabular-nums">
         Habis (0 {product.unit})
       </Badge>
     );
@@ -123,20 +121,14 @@ function StockBadge({ product }: { product: ProductItem }) {
 
   if (product.isLowStock) {
     return (
-      <Badge
-        variant="outline"
-        className="border-amber-600/35 bg-amber-500/15 text-amber-800 dark:text-amber-300 tabular-nums"
-      >
+      <Badge variant="warning" className="tabular-nums">
         Menipis · {formatNumber(product.stock)} {product.unit}
       </Badge>
     );
   }
 
   return (
-    <Badge
-      variant="outline"
-      className="border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 tabular-nums"
-    >
+    <Badge variant="success" className="tabular-nums">
       {formatNumber(product.stock)} {product.unit}
     </Badge>
   );
@@ -170,6 +162,9 @@ export function ProductsPageClient() {
   const [editing, setEditing] = useState<ProductItem | null>(null);
   const [formSubmitting, setFormSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  const [detailTarget, setDetailTarget] = useState<ProductItem | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
 
   const [deleteTarget, setDeleteTarget] = useState<ProductItem | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -268,6 +263,11 @@ export function ProductsPageClient() {
     setEditing(item);
     setFormError(null);
     setFormOpen(true);
+  }
+
+  function openDetailDialog(item: ProductItem) {
+    setDetailTarget(item);
+    setDetailOpen(true);
   }
 
   async function handleFormSubmit(input: ProductPayload) {
@@ -384,52 +384,44 @@ export function ProductsPageClient() {
 
   return (
     <div className="space-y-5">
-      {/* Header */}
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">
-            GANZU BAKERY · Master Data
-          </p>
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <h2 className="font-serif text-2xl font-bold tracking-tight sm:text-3xl">
-              {isAdmin ? "Manajemen Produk" : "Katalog Produk"}
-            </h2>
-            {!isAdmin ? (
-              <Badge variant="outline" className="text-[11px]">
-                Mode Kasir · Baca Saja
-              </Badge>
-            ) : null}
-          </div>
-          <p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted-foreground">
-            {isAdmin
-              ? "Kelola produk jadi untuk POS dan bahan baku untuk resep & produksi beserta SKU, barcode, harga modal/jual, stok, dan satuan."
-              : "Lihat daftar produk jadi tersedia, harga jual, SKU/barcode, dan sisa stok untuk mendukung transaksi kasir."}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={refresh}
-            disabled={loading}
-          >
-            {loading ? (
-              <LoaderCircle className="animate-spin" aria-hidden="true" />
-            ) : (
-              <RefreshCw aria-hidden="true" />
-            )}
-            Muat Ulang
-          </Button>
-          {isAdmin ? (
-            <Button type="button" size="sm" onClick={openCreateDialog}>
-              <Plus aria-hidden="true" />
-              Tambah Produk
+      <PageHeader
+        title={isAdmin ? "Manajemen Produk" : "Katalog Produk"}
+        eyebrow="Master Data"
+        description={
+          isAdmin
+            ? "Kelola produk jadi untuk POS dan bahan baku untuk resep & produksi beserta SKU, barcode, harga, stok, dan satuan."
+            : "Lihat daftar produk jadi tersedia, harga jual, SKU/barcode, dan sisa stok untuk mendukung transaksi kasir."
+        }
+        badge={
+          !isAdmin ? (
+            <Badge variant="muted">Mode Kasir · Baca Saja</Badge>
+          ) : null
+        }
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={refresh}
+              disabled={loading}
+            >
+              {loading ? (
+                <LoaderCircle className="animate-spin" aria-hidden="true" />
+              ) : (
+                <RefreshCw aria-hidden="true" />
+              )}
+              Muat Ulang
             </Button>
-          ) : null}
-        </div>
-      </header>
+            {isAdmin ? (
+              <Button type="button" size="sm" onClick={openCreateDialog}>
+                <Plus aria-hidden="true" />
+                Tambah Produk
+              </Button>
+            ) : null}
+          </>
+        }
+      />
 
       {/* Banner jika BAKERY_DATABASE_URL belum dikonfigurasi */}
       {meta?.bakeryDatabaseReady === false ? (
@@ -445,65 +437,39 @@ export function ProductsPageClient() {
         </Alert>
       ) : null}
 
-      {/* Summary Cards */}
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <Croissant className="size-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">Total Produk</p>
-            <p className="text-lg font-semibold leading-tight tabular-nums">
-              {formatNumber(summary.totalProducts)}
-            </p>
-            {isAdmin && summary.rawMaterialProducts !== undefined ? (
-              <p className="mt-0.5 text-[10px] text-muted-foreground tabular-nums">
-                {formatNumber(summary.finishedGoodProducts ?? 0)} jadi ·{" "}
-                {formatNumber(summary.rawMaterialProducts)} bahan baku
-              </p>
-            ) : null}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-            <CheckCircle2 className="size-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">Tersedia</p>
-            <p className="text-lg font-semibold leading-tight tabular-nums">
-              {formatNumber(summary.activeProducts)}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-amber-500/15 text-amber-800 dark:text-amber-300">
-            <AlertTriangle className="size-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">Stok Menipis</p>
-            <p className="text-lg font-semibold leading-tight tabular-nums">
-              {formatNumber(summary.lowStockProducts)}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-destructive/10 text-destructive">
-            <PackageX className="size-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">Stok Habis</p>
-            <p className="text-lg font-semibold leading-tight tabular-nums">
-              {formatNumber(summary.outOfStockProducts)}
-            </p>
-          </div>
-        </div>
+        <StatCard
+          label="Total Produk"
+          value={formatNumber(summary.totalProducts)}
+          icon={Croissant}
+          tone="brand"
+          hint={
+            isAdmin && summary.rawMaterialProducts !== undefined
+              ? `${formatNumber(summary.finishedGoodProducts ?? 0)} jadi · ${formatNumber(summary.rawMaterialProducts)} bahan baku`
+              : undefined
+          }
+        />
+        <StatCard
+          label="Tersedia"
+          value={formatNumber(summary.activeProducts)}
+          icon={CheckCircle2}
+          tone="success"
+        />
+        <StatCard
+          label="Stok Menipis"
+          value={formatNumber(summary.lowStockProducts)}
+          icon={AlertTriangle}
+          tone="warning"
+        />
+        <StatCard
+          label="Stok Habis"
+          value={formatNumber(summary.outOfStockProducts)}
+          icon={PackageX}
+          tone="danger"
+        />
       </section>
 
-      {/* Filter Bar */}
-      <div className="rounded-xl border bg-card p-4 shadow-xs">
+      <FilterPanel>
         <div
           className={
             isAdmin
@@ -654,19 +620,14 @@ export function ProductsPageClient() {
             </Button>
           </div>
         </div>
-      </div>
+      </FilterPanel>
 
-      {/* Error State */}
       {error ? (
-        <Alert variant="destructive">
-          <AlertTitle>Gagal memuat produk</AlertTitle>
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-            <span>{error}</span>
-            <Button type="button" variant="outline" size="sm" onClick={refresh}>
-              Coba Lagi
-            </Button>
-          </AlertDescription>
-        </Alert>
+        <ErrorState
+          title="Gagal memuat produk"
+          description={error}
+          onRetry={refresh}
+        />
       ) : null}
 
       {/* Content */}
@@ -677,36 +638,29 @@ export function ProductsPageClient() {
           <Skeleton className="h-16 w-full rounded-xl" />
         </div>
       ) : products.length === 0 ? (
-        <div className="rounded-xl border border-dashed bg-card px-6 py-14 text-center">
-          <span className="mx-auto flex size-12 items-center justify-center rounded-full bg-secondary text-primary">
-            <Croissant className="size-5" aria-hidden="true" />
-          </span>
-          <h3 className="mt-3 text-sm font-semibold">
-            {hasFilters ? "Tidak ada produk yang cocok" : "Belum ada produk"}
-          </h3>
-          <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-muted-foreground">
-            {hasFilters
+        <EmptyState
+          icon={Croissant}
+          title={hasFilters ? "Tidak ada produk yang cocok" : "Belum ada produk"}
+          description={
+            hasFilters
               ? "Coba ubah kata kunci pencarian atau reset filter untuk melihat seluruh katalog."
               : isAdmin
                 ? "Mulai tambahkan produk roti, kue, pastry, cookies, donat, atau minuman ke katalog GANZU BAKERY."
-                : "Belum ada produk tersedia pada katalog saat ini."}
-          </p>
-          {isAdmin && !hasFilters ? (
-            <Button
-              type="button"
-              size="sm"
-              className="mt-4"
-              onClick={openCreateDialog}
-            >
-              <Plus aria-hidden="true" />
-              Tambah Produk Pertama
-            </Button>
-          ) : null}
-        </div>
+                : "Belum ada produk tersedia pada katalog saat ini."
+          }
+          action={
+            isAdmin && !hasFilters ? (
+              <Button type="button" size="sm" onClick={openCreateDialog}>
+                <Plus aria-hidden="true" />
+                Tambah Produk Pertama
+              </Button>
+            ) : null
+          }
+        />
       ) : (
         <>
           {/* Desktop & Tablet Table */}
-          <div className="hidden overflow-x-auto rounded-xl border bg-card shadow-xs md:block">
+          <div className="hidden overflow-x-auto rounded-xl border border-border bg-card shadow-[var(--shadow-card)] md:block">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -718,23 +672,25 @@ export function ProductsPageClient() {
                   ) : null}
                   <TableHead className="text-center">Stok &amp; Satuan</TableHead>
                   <TableHead>Status</TableHead>
-                  {isAdmin ? (
-                    <TableHead className="pr-5 text-right">Aksi</TableHead>
-                  ) : null}
+                  <TableHead className="pr-5 text-right">Aksi</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {products.map((item) => (
                   <TableRow key={item.id}>
                     <TableCell className="pl-5">
-                      <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => openDetailDialog(item)}
+                        className="group flex w-full items-center gap-3 text-left"
+                      >
                         <ProductThumb
                           imageUrl={item.imageUrl}
                           name={item.name}
                           categoryName={item.category.name}
                         />
                         <div className="min-w-0">
-                          <p className="truncate font-medium text-foreground">
+                          <p className="truncate font-medium text-foreground transition-colors group-hover:text-primary">
                             {item.name}
                           </p>
                           <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
@@ -750,7 +706,7 @@ export function ProductsPageClient() {
                             ) : null}
                           </div>
                         </div>
-                      </div>
+                      </button>
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-col gap-1">
@@ -790,80 +746,86 @@ export function ProductsPageClient() {
                     </TableCell>
                     <TableCell>
                       {item.isActive ? (
-                        <Badge
-                          variant="outline"
-                          className="border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                        >
-                          Tersedia
-                        </Badge>
+                        <Badge variant="success">Tersedia</Badge>
                       ) : (
-                        <Badge
-                          variant="outline"
-                          className="text-muted-foreground"
-                        >
-                          Tidak Tersedia
-                        </Badge>
+                        <Badge variant="muted">Tidak Tersedia</Badge>
                       )}
                     </TableCell>
-                    {isAdmin ? (
-                      <TableCell className="pr-5 text-right">
-                        <div className="inline-flex items-center gap-1">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="size-8"
-                            onClick={() => openEditDialog(item)}
-                            title="Edit produk"
-                            aria-label={`Edit ${item.name}`}
-                          >
-                            <Pencil className="size-3.5" aria-hidden="true" />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="size-8"
-                            disabled={togglingId === item.id}
-                            onClick={() => handleToggleStatus(item)}
-                            title={
-                              item.isActive
-                                ? "Tandai tidak tersedia"
-                                : "Tandai tersedia"
-                            }
-                            aria-label={
-                              item.isActive
-                                ? `Nonaktifkan ${item.name}`
-                                : `Aktifkan ${item.name}`
-                            }
-                          >
-                            {togglingId === item.id ? (
-                              <LoaderCircle
-                                className="size-3.5 animate-spin"
-                                aria-hidden="true"
-                              />
-                            ) : (
-                              <Power className="size-3.5" aria-hidden="true" />
-                            )}
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="size-8 text-destructive hover:text-destructive"
-                            onClick={() => {
-                              setDeleteTarget(item);
-                              setDeleteError(null);
-                              setDeleteOpen(true);
-                            }}
-                            title="Hapus produk"
-                            aria-label={`Hapus ${item.name}`}
-                          >
-                            <Trash2 className="size-3.5" aria-hidden="true" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    ) : null}
+                    <TableCell className="pr-5 text-right">
+                      <div className="inline-flex items-center gap-1">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-8"
+                          onClick={() => openDetailDialog(item)}
+                          title="Lihat detail produk"
+                          aria-label={`Detail ${item.name}`}
+                        >
+                          <Eye className="size-3.5" aria-hidden="true" />
+                        </Button>
+                        {isAdmin ? (
+                          <>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-8"
+                              onClick={() => openEditDialog(item)}
+                              title="Edit produk"
+                              aria-label={`Edit ${item.name}`}
+                            >
+                              <Pencil className="size-3.5" aria-hidden="true" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-8"
+                              disabled={togglingId === item.id}
+                              onClick={() => handleToggleStatus(item)}
+                              title={
+                                item.isActive
+                                  ? "Tandai tidak tersedia"
+                                  : "Tandai tersedia"
+                              }
+                              aria-label={
+                                item.isActive
+                                  ? `Nonaktifkan ${item.name}`
+                                  : `Aktifkan ${item.name}`
+                              }
+                            >
+                              {togglingId === item.id ? (
+                                <LoaderCircle
+                                  className="size-3.5 animate-spin"
+                                  aria-hidden="true"
+                                />
+                              ) : (
+                                <Power
+                                  className="size-3.5"
+                                  aria-hidden="true"
+                                />
+                              )}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-8 text-danger hover:text-danger"
+                              onClick={() => {
+                                setDeleteTarget(item);
+                                setDeleteError(null);
+                                setDeleteOpen(true);
+                              }}
+                              title="Hapus produk"
+                              aria-label={`Hapus ${item.name}`}
+                            >
+                              <Trash2 className="size-3.5" aria-hidden="true" />
+                            </Button>
+                          </>
+                        ) : null}
+                      </div>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -875,7 +837,7 @@ export function ProductsPageClient() {
             {products.map((item) => (
               <div
                 key={item.id}
-                className="rounded-xl border bg-card p-4 shadow-xs"
+                className="rounded-xl border border-border bg-card p-4 shadow-[var(--shadow-card)]"
               >
                 <div className="flex items-start gap-3">
                   <ProductThumb
@@ -916,55 +878,66 @@ export function ProductsPageClient() {
                   </div>
                 </div>
 
-                {isAdmin ? (
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      {item.isActive ? "Tersedia" : "Tidak Tersedia"} · Min.{" "}
-                      {formatNumber(item.minStock)} {item.unit}
-                    </span>
-                    <div className="flex items-center gap-1">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-7 px-2 text-xs"
-                        onClick={() => openEditDialog(item)}
-                      >
-                        Edit
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-7 px-2 text-xs"
-                        disabled={togglingId === item.id}
-                        onClick={() => handleToggleStatus(item)}
-                      >
-                        {item.isActive ? "Nonaktifkan" : "Aktifkan"}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-7 px-2 text-xs text-destructive"
-                        onClick={() => {
-                          setDeleteTarget(item);
-                          setDeleteError(null);
-                          setDeleteOpen(true);
-                        }}
-                      >
-                        Hapus
-                      </Button>
-                    </div>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {item.isActive ? "Tersedia" : "Tidak Tersedia"} · Min.{" "}
+                    {formatNumber(item.minStock)} {item.unit}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 px-2 text-xs"
+                      onClick={() => openDetailDialog(item)}
+                    >
+                      Detail
+                    </Button>
+                    {isAdmin ? (
+                      <>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2 text-xs"
+                          onClick={() => openEditDialog(item)}
+                        >
+                          Edit
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2 text-xs"
+                          disabled={togglingId === item.id}
+                          onClick={() => handleToggleStatus(item)}
+                        >
+                          {item.isActive ? "Nonaktifkan" : "Aktifkan"}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2 text-xs text-danger"
+                          onClick={() => {
+                            setDeleteTarget(item);
+                            setDeleteError(null);
+                            setDeleteOpen(true);
+                          }}
+                        >
+                          Hapus
+                        </Button>
+                      </>
+                    ) : null}
                   </div>
-                ) : null}
+                </div>
               </div>
             ))}
           </div>
 
           {/* Pagination */}
           {meta && meta.totalPages > 1 ? (
-            <div className="flex items-center justify-between rounded-xl border bg-card px-4 py-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-xs shadow-[var(--shadow-card)]">
               <span className="text-muted-foreground">
                 Halaman {meta.page} dari {meta.totalPages} ({meta.total} produk)
               </span>
@@ -996,6 +969,14 @@ export function ProductsPageClient() {
           ) : null}
         </>
       )}
+
+      <ProductDetailDialog
+        open={detailOpen}
+        onOpenChange={setDetailOpen}
+        product={detailTarget}
+        isAdmin={isAdmin}
+        onEdit={isAdmin ? openEditDialog : undefined}
+      />
 
       {isAdmin ? (
         <>

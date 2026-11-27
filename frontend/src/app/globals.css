@@ -2,57 +2,104 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/inter-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6,
+    U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122,
+    U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/inter-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7,
+    U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF,
+    U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
 :root {
   --radius: 0.75rem;
+
   --font-body:
-    ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
-    Roboto, "Helvetica Neue", Arial, sans-serif;
+    "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-display:
     "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia,
     "Times New Roman", serif;
 
-  /* Tema GANZU BAKERY: Cream hangat, Putih bersih, dan Cokelat artisan */
-  --background: oklch(0.976 0.014 82);
-  --foreground: oklch(0.24 0.036 45);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.24 0.036 45);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.24 0.036 45);
-  --primary: oklch(0.38 0.072 48);
-  --primary-foreground: oklch(0.985 0.01 82);
-  --secondary: oklch(0.946 0.022 78);
-  --secondary-foreground: oklch(0.32 0.052 48);
-  --muted: oklch(0.955 0.016 80);
-  --muted-foreground: oklch(0.5 0.032 54);
-  --accent: oklch(0.922 0.034 74);
-  --accent-foreground: oklch(0.29 0.055 48);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.892 0.022 75);
-  --input: oklch(0.885 0.024 75);
-  --ring: oklch(0.52 0.085 52);
+  /* GANZU BAKERY — premium artisan palette */
+  --background: #f7f2ea;
+  --foreground: #29221e;
+  --card: #ffffff;
+  --card-foreground: #29221e;
+  --popover: #ffffff;
+  --popover-foreground: #29221e;
+  --primary: #61351f;
+  --primary-foreground: #fffdf9;
+  --secondary: #efe6da;
+  --secondary-foreground: #4d2c1c;
+  --muted: #f2ece3;
+  --muted-foreground: #85766b;
+  --accent: #f4ede4;
+  --accent-foreground: #61351f;
+  --destructive: #c65345;
+  --destructive-foreground: #ffffff;
+  --border: #e9ded0;
+  --input: #dfd2c1;
+  --ring: #947761;
+
+  --success: #24845d;
+  --success-foreground: #ffffff;
+  --warning: #c58a36;
+  --warning-foreground: #ffffff;
+  --danger: #c65345;
+  --danger-foreground: #ffffff;
+
+  --sidebar: #3e2418;
+  --sidebar-foreground: #f7f2ea;
+  --sidebar-muted: #b9a291;
+  --sidebar-accent: #4b2c1d;
+  --sidebar-border: #543324;
+
+  --shadow-card:
+    0 1px 2px rgba(41, 34, 30, 0.04), 0 1px 3px rgba(41, 34, 30, 0.035);
+  --shadow-raised:
+    0 2px 4px rgba(41, 34, 30, 0.04), 0 8px 24px rgba(41, 34, 30, 0.06);
 }
 
 .dark {
-  --background: oklch(0.18 0.022 45);
-  --foreground: oklch(0.955 0.015 80);
-  --card: oklch(0.22 0.028 46);
-  --card-foreground: oklch(0.955 0.015 80);
-  --popover: oklch(0.22 0.028 46);
-  --popover-foreground: oklch(0.955 0.015 80);
-  --primary: oklch(0.75 0.092 64);
-  --primary-foreground: oklch(0.2 0.03 45);
-  --secondary: oklch(0.27 0.03 48);
-  --secondary-foreground: oklch(0.955 0.015 80);
-  --muted: oklch(0.26 0.024 46);
-  --muted-foreground: oklch(0.74 0.02 68);
-  --accent: oklch(0.3 0.035 50);
-  --accent-foreground: oklch(0.955 0.015 80);
-  --destructive: oklch(0.704 0.191 22.216);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(1 0 0 / 12%);
-  --input: oklch(1 0 0 / 16%);
-  --ring: oklch(0.66 0.08 60);
+  --background: #1c1612;
+  --foreground: #f5eee5;
+  --card: #251d18;
+  --card-foreground: #f5eee5;
+  --popover: #251d18;
+  --popover-foreground: #f5eee5;
+  --primary: #d8b594;
+  --primary-foreground: #2b1a11;
+  --secondary: #33271f;
+  --secondary-foreground: #f5eee5;
+  --muted: #2c221b;
+  --muted-foreground: #b3a294;
+  --accent: #33271f;
+  --accent-foreground: #f5eee5;
+  --destructive: #d46a5c;
+  --destructive-foreground: #ffffff;
+  --border: rgba(255, 255, 255, 0.12);
+  --input: rgba(255, 255, 255, 0.16);
+  --ring: #b08c6d;
+
+  --sidebar: #17100c;
+  --sidebar-foreground: #f5eee5;
+  --sidebar-muted: #a08d7d;
+  --sidebar-accent: #261a13;
+  --sidebar-border: #33241b;
 }
 
 @theme inline {
@@ -79,12 +126,28 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-danger: var(--danger);
+  --color-danger-foreground: var(--danger-foreground);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-border: var(--sidebar-border);
+
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-xl: calc(var(--radius) + 2px);
   --radius-2xl: calc(var(--radius) + 12px);
   --radius-3xl: calc(var(--radius) + 20px);
+
+  --shadow-card: var(--shadow-card);
+  --shadow-raised: var(--shadow-raised);
 }
 
 @keyframes toast-in {
@@ -95,6 +158,21 @@
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
   }
 }
 
@@ -122,10 +200,14 @@
   html {
     scroll-behavior: smooth;
     scroll-padding-top: 5.5rem;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
 
   body {
     @apply bg-background text-foreground;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    letter-spacing: -0.006em;
   }
 
   section[id] {
@@ -133,6 +215,28 @@
   }
 
   ::selection {
-    background: oklch(0.395 0.083 154 / 0.18);
+    background: rgba(97, 53, 31, 0.16);
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #d8cbbb;
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: content-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #c3b19d;
+    border: 3px solid transparent;
+    background-clip: content-box;
   }
 }

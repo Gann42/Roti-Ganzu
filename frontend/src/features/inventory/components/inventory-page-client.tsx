@@ -22,7 +22,12 @@ import {
   X,
 } from "lucide-react";
 
+import { EmptyState } from "@/components/shared/empty-state";
+import { ErrorState } from "@/components/shared/error-state";
+import { FilterPanel } from "@/components/shared/filter-panel";
+import { PageHeader } from "@/components/shared/page-header";
 import { ProductImage } from "@/components/shared/product-image";
+import { StatCard } from "@/components/shared/stat-card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -81,25 +86,23 @@ const movementBadgeConfig: Record<
 > = {
   IN: {
     label: "Stok Masuk",
-    className:
-      "border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+    className: "border-success/20 bg-success/10 text-success",
   },
   OUT: {
     label: "Stok Keluar",
-    className:
-      "border-amber-600/35 bg-amber-500/15 text-amber-800 dark:text-amber-300",
+    className: "border-warning/25 bg-warning/10 text-[#96651f]",
   },
   ADJUSTMENT: {
     label: "Penyesuaian",
-    className: "border-primary/35 bg-primary/10 text-primary",
+    className: "border-primary/25 bg-primary/[0.06] text-primary",
   },
   WASTE: {
     label: "Waste / Basi",
-    className: "border-destructive/35 bg-destructive/10 text-destructive",
+    className: "border-danger/20 bg-danger/10 text-danger",
   },
   VOID_RETURN: {
     label: "Retur Void",
-    className: "border-sky-600/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+    className: "border-border bg-muted text-muted-foreground",
   },
 };
 
@@ -134,10 +137,10 @@ function StockIndicator({ item }: { item: InventoryProductItem }) {
 
   const barColor =
     item.stockState === "OUT"
-      ? "bg-destructive"
+      ? "bg-danger"
       : item.stockState === "LOW"
-        ? "bg-amber-500"
-        : "bg-emerald-600";
+        ? "bg-warning"
+        : "bg-success";
 
   return (
     <div className="flex min-w-28 flex-col gap-1">
@@ -146,24 +149,15 @@ function StockIndicator({ item }: { item: InventoryProductItem }) {
           {formatNumber(item.stock)} {item.unit}
         </span>
         {item.stockState === "OUT" ? (
-          <Badge
-            variant="outline"
-            className="border-destructive/35 bg-destructive/10 px-1.5 py-0 text-[10px] text-destructive"
-          >
+          <Badge variant="danger" className="px-1.5 py-0 text-[10px]">
             Habis
           </Badge>
         ) : item.stockState === "LOW" ? (
-          <Badge
-            variant="outline"
-            className="border-amber-600/35 bg-amber-500/15 px-1.5 py-0 text-[10px] text-amber-800 dark:text-amber-300"
-          >
+          <Badge variant="warning" className="px-1.5 py-0 text-[10px]">
             Menipis
           </Badge>
         ) : (
-          <Badge
-            variant="outline"
-            className="border-emerald-600/30 bg-emerald-500/10 px-1.5 py-0 text-[10px] text-emerald-700 dark:text-emerald-300"
-          >
+          <Badge variant="success" className="px-1.5 py-0 text-[10px]">
             Aman
           </Badge>
         )}
@@ -458,93 +452,82 @@ export function InventoryPageClient() {
 
   return (
     <div className="space-y-5">
-      {/* Header */}
-      <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">
-            GANZU BAKERY · Inventaris
-          </p>
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <h2 className="font-serif text-2xl font-bold tracking-tight sm:text-3xl">
-              Manajemen Stok &amp; Mutasi
-            </h2>
-            {!isAdmin ? (
-              <Badge variant="outline" className="text-[11px]">
-                Mode Kasir · Baca Saja
-              </Badge>
-            ) : (
-              <Badge
-                variant="secondary"
-                className="text-[11px] font-medium text-primary"
-              >
-                {formatNumber(summary.movementsToday)} mutasi hari ini
-              </Badge>
-            )}
-          </div>
-          <p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted-foreground">
-            {isAdmin
-              ? "Catat stok masuk dari supplier, stok keluar, penyesuaian opname, produk waste/kedaluwarsa, serta pantau peringatan stok minimum secara real-time."
-              : "Pantau ketersediaan stok harian, peringatan produk hampir habis, dan riwayat mutasi stok toko."}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={refreshAll}
-            disabled={loadingStocks && loadingMovements}
-          >
-            {loadingStocks && loadingMovements ? (
-              <LoaderCircle className="animate-spin" aria-hidden="true" />
-            ) : (
-              <RefreshCw aria-hidden="true" />
-            )}
-            Muat Ulang
-          </Button>
-          {isAdmin ? (
-            <>
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => openActionDialog("IN")}
-              >
-                <ArrowDownCircle aria-hidden="true" />
-                Stok Masuk
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => openActionDialog("OUT")}
-              >
-                <ArrowUpCircle aria-hidden="true" />
-                Stok Keluar
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => openActionDialog("ADJUSTMENT")}
-              >
-                <SlidersHorizontal aria-hidden="true" />
-                Penyesuaian
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                onClick={() => openActionDialog("WASTE")}
-              >
-                <Trash2 aria-hidden="true" />
-                Waste
-              </Button>
-            </>
-          ) : null}
-        </div>
-      </header>
+      <PageHeader
+        title="Manajemen Stok & Mutasi"
+        eyebrow="Inventaris"
+        description={
+          isAdmin
+            ? "Catat stok masuk dari supplier, stok keluar, penyesuaian opname, produk waste/kedaluwarsa, serta pantau peringatan stok minimum secara real-time."
+            : "Pantau ketersediaan stok harian, peringatan produk hampir habis, dan riwayat mutasi stok toko."
+        }
+        badge={
+          !isAdmin ? (
+            <Badge variant="muted">Mode Kasir · Baca Saja</Badge>
+          ) : (
+            <Badge variant="secondary">
+              {formatNumber(summary.movementsToday)} mutasi hari ini
+            </Badge>
+          )
+        }
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={refreshAll}
+              disabled={loadingStocks && loadingMovements}
+            >
+              {loadingStocks && loadingMovements ? (
+                <LoaderCircle className="animate-spin" aria-hidden="true" />
+              ) : (
+                <RefreshCw aria-hidden="true" />
+              )}
+              Muat Ulang
+            </Button>
+            {isAdmin ? (
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => openActionDialog("IN")}
+                >
+                  <ArrowDownCircle aria-hidden="true" />
+                  Stok Masuk
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => openActionDialog("OUT")}
+                >
+                  <ArrowUpCircle aria-hidden="true" />
+                  Stok Keluar
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => openActionDialog("ADJUSTMENT")}
+                >
+                  <SlidersHorizontal aria-hidden="true" />
+                  Penyesuaian
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="border-danger/25 text-danger hover:bg-danger/[0.06] hover:text-danger"
+                  onClick={() => openActionDialog("WASTE")}
+                >
+                  <Trash2 aria-hidden="true" />
+                  Waste
+                </Button>
+              </>
+            ) : null}
+          </>
+        }
+      />
 
       {/* Banner jika database Bakery belum dikonfigurasi */}
       {overviewMeta?.bakeryDatabaseReady === false ? (
@@ -559,65 +542,39 @@ export function InventoryPageClient() {
         </Alert>
       ) : null}
 
-      {/* KPI Cards */}
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <Boxes className="size-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">Total Unit Stok</p>
-            <p className="text-lg font-semibold leading-tight tabular-nums">
-              {formatNumber(summary.totalStockUnits)}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-            <CheckCircle2 className="size-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">
-              Produk Stok Aman
-            </p>
-            <p className="text-lg font-semibold leading-tight tabular-nums">
-              {formatNumber(summary.healthyProducts)}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-amber-500/15 text-amber-800 dark:text-amber-300">
-            <AlertTriangle className="size-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">Stok Menipis</p>
-            <p className="text-lg font-semibold leading-tight tabular-nums">
-              {formatNumber(summary.lowStockProducts)}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5 shadow-xs">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-destructive/10 text-destructive">
-            <PackageX className="size-4" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] text-muted-foreground">Stok Habis</p>
-            <p className="text-lg font-semibold leading-tight tabular-nums">
-              {formatNumber(summary.outOfStockProducts)}
-            </p>
-          </div>
-        </div>
+        <StatCard
+          label="Total Unit Stok"
+          value={formatNumber(summary.totalStockUnits)}
+          icon={Boxes}
+          tone="brand"
+        />
+        <StatCard
+          label="Produk Stok Aman"
+          value={formatNumber(summary.healthyProducts)}
+          icon={CheckCircle2}
+          tone="success"
+        />
+        <StatCard
+          label="Stok Menipis"
+          value={formatNumber(summary.lowStockProducts)}
+          icon={AlertTriangle}
+          tone="warning"
+        />
+        <StatCard
+          label="Stok Habis"
+          value={formatNumber(summary.outOfStockProducts)}
+          icon={PackageX}
+          tone="danger"
+        />
       </section>
 
       {/* Peringatan Stok Minimum (Tampil menonjol jika ada produk <= minStock) */}
       {alerts.length > 0 ? (
-        <section className="rounded-xl border border-amber-600/35 bg-amber-500/10 p-4 shadow-xs">
+        <section className="rounded-xl border border-warning/25 bg-warning/[0.07] p-4 shadow-[var(--shadow-card)]">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-2.5">
-              <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-amber-600/20 text-amber-900 dark:text-amber-200">
+              <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-warning/15 text-[#96651f]">
                 <AlertTriangle className="size-4" aria-hidden="true" />
               </span>
               <div>
@@ -663,8 +620,8 @@ export function InventoryPageClient() {
                     <strong
                       className={
                         item.stock === 0
-                          ? "text-destructive"
-                          : "text-amber-700 dark:text-amber-300"
+                          ? "text-danger"
+                          : "text-[#96651f]"
                       }
                     >
                       {formatNumber(item.stock)} {item.unit}
@@ -690,7 +647,7 @@ export function InventoryPageClient() {
       ) : null}
 
       {/* Tab Switcher */}
-      <div className="inline-flex rounded-xl border bg-card p-1 shadow-xs">
+      <div className="inline-flex rounded-lg border border-border bg-card p-1 shadow-[var(--shadow-card)]">
         <button
           type="button"
           onClick={() => setActiveTab("stocks")}
@@ -721,7 +678,7 @@ export function InventoryPageClient() {
       {activeTab === "stocks" ? (
         <div className="space-y-4">
           {/* Filter Bar */}
-          <div className="rounded-xl border bg-card p-4 shadow-xs">
+          <FilterPanel>
             <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_190px_200px_auto]">
               <div className="space-y-1.5">
                 <Label
@@ -821,23 +778,14 @@ export function InventoryPageClient() {
                 </Button>
               </div>
             </div>
-          </div>
+          </FilterPanel>
 
           {stockError ? (
-            <Alert variant="destructive">
-              <AlertTitle>Gagal memuat daftar stok</AlertTitle>
-              <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-                <span>{stockError}</span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={refreshAll}
-                >
-                  Coba Lagi
-                </Button>
-              </AlertDescription>
-            </Alert>
+            <ErrorState
+              title="Gagal memuat daftar stok"
+              description={stockError}
+              onRetry={refreshAll}
+            />
           ) : null}
 
           {loadingStocks && products.length === 0 ? (
@@ -847,25 +795,23 @@ export function InventoryPageClient() {
               <Skeleton className="h-16 w-full rounded-xl" />
             </div>
           ) : products.length === 0 ? (
-            <div className="rounded-xl border border-dashed bg-card px-6 py-14 text-center">
-              <span className="mx-auto flex size-12 items-center justify-center rounded-full bg-secondary text-primary">
-                <Boxes className="size-5" aria-hidden="true" />
-              </span>
-              <h3 className="mt-3 text-sm font-semibold">
-                {hasStockFilters
+            <EmptyState
+              icon={Boxes}
+              title={
+                hasStockFilters
                   ? "Tidak ada produk yang cocok"
-                  : "Belum ada data stok produk"}
-              </h3>
-              <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-muted-foreground">
-                {hasStockFilters
+                  : "Belum ada data stok produk"
+              }
+              description={
+                hasStockFilters
                   ? "Ubah kata kunci pencarian atau reset filter untuk melihat seluruh produk."
-                  : "Tambahkan produk pada halaman Manajemen Produk untuk mulai memantau stok."}
-              </p>
-            </div>
+                  : "Tambahkan produk pada halaman Manajemen Produk untuk mulai memantau stok."
+              }
+            />
           ) : (
             <>
               {/* Desktop & Tablet Table */}
-              <div className="hidden overflow-x-auto rounded-xl border bg-card shadow-xs md:block">
+              <div className="hidden overflow-x-auto rounded-xl border border-border bg-card shadow-[var(--shadow-card)] md:block">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -946,7 +892,7 @@ export function InventoryPageClient() {
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                className="h-7 px-2 text-xs text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300"
+                                className="h-7 px-2 text-xs text-success hover:bg-success/10 hover:text-success"
                                 onClick={() => openActionDialog("IN", item.id)}
                                 title="Catat stok masuk"
                               >
@@ -983,7 +929,7 @@ export function InventoryPageClient() {
                                 type="button"
                                 variant="ghost"
                                 size="icon"
-                                className="size-7 text-destructive hover:text-destructive"
+                                className="size-7 text-danger hover:text-danger"
                                 disabled={item.stock === 0}
                                 onClick={() =>
                                   openActionDialog("WASTE", item.id)
@@ -1010,7 +956,7 @@ export function InventoryPageClient() {
                 {products.map((item) => (
                   <div
                     key={item.id}
-                    className="rounded-xl border bg-card p-4 shadow-xs"
+                    className="rounded-xl border border-border bg-card p-4 shadow-[var(--shadow-card)]"
                   >
                     <div className="flex items-start gap-3">
                       <ProductAvatar
@@ -1071,7 +1017,7 @@ export function InventoryPageClient() {
                             type="button"
                             variant="outline"
                             size="sm"
-                            className="h-7 px-2 text-xs text-destructive"
+                            className="h-7 px-2 text-xs text-danger"
                             disabled={item.stock === 0}
                             onClick={() => openActionDialog("WASTE", item.id)}
                           >
@@ -1086,7 +1032,7 @@ export function InventoryPageClient() {
 
               {/* Pagination */}
               {overviewMeta && overviewMeta.totalPages > 1 ? (
-                <div className="flex items-center justify-between rounded-xl border bg-card px-4 py-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-xs shadow-[var(--shadow-card)]">
                   <span className="text-muted-foreground">
                     Halaman {overviewMeta.page} dari {overviewMeta.totalPages} (
                     {overviewMeta.total} produk)
@@ -1126,7 +1072,7 @@ export function InventoryPageClient() {
         /* TAB 2: RIWAYAT MUTASI STOK */
         <div className="space-y-4">
           {/* Filter Bar Riwayat Mutasi */}
-          <div className="rounded-xl border bg-card p-4 shadow-xs">
+          <FilterPanel>
             <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-[minmax(0,1.3fr)_180px_150px_145px_145px_auto]">
               <div className="space-y-1.5">
                 <Label
@@ -1259,23 +1205,14 @@ export function InventoryPageClient() {
                 </Button>
               </div>
             </div>
-          </div>
+          </FilterPanel>
 
           {movementsError ? (
-            <Alert variant="destructive">
-              <AlertTitle>Gagal memuat riwayat mutasi</AlertTitle>
-              <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-                <span>{movementsError}</span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={refreshAll}
-                >
-                  Coba Lagi
-                </Button>
-              </AlertDescription>
-            </Alert>
+            <ErrorState
+              title="Gagal memuat riwayat mutasi"
+              description={movementsError}
+              onRetry={refreshAll}
+            />
           ) : null}
 
           {loadingMovements && movements.length === 0 ? (
@@ -1285,25 +1222,23 @@ export function InventoryPageClient() {
               <Skeleton className="h-14 w-full rounded-xl" />
             </div>
           ) : movements.length === 0 ? (
-            <div className="rounded-xl border border-dashed bg-card px-6 py-14 text-center">
-              <span className="mx-auto flex size-12 items-center justify-center rounded-full bg-secondary text-primary">
-                <History className="size-5" aria-hidden="true" />
-              </span>
-              <h3 className="mt-3 text-sm font-semibold">
-                {hasMovFilters
+            <EmptyState
+              icon={History}
+              title={
+                hasMovFilters
                   ? "Tidak ada mutasi stok yang cocok"
-                  : "Belum ada riwayat mutasi stok"}
-              </h3>
-              <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-muted-foreground">
-                {hasMovFilters
+                  : "Belum ada riwayat mutasi stok"
+              }
+              description={
+                hasMovFilters
                   ? "Coba ubah rentang tanggal, produk, jenis mutasi, atau kata kunci pencarian."
-                  : "Setiap pencatatan stok masuk, keluar, penyesuaian, waste, dan transaksi kasir akan tercatat di sini."}
-              </p>
-            </div>
+                  : "Setiap pencatatan stok masuk, keluar, penyesuaian, waste, dan transaksi kasir akan tercatat di sini."
+              }
+            />
           ) : (
             <>
               {/* Desktop & Tablet Movements Table */}
-              <div className="hidden overflow-x-auto rounded-xl border bg-card shadow-xs md:block">
+              <div className="hidden overflow-x-auto rounded-xl border border-border bg-card shadow-[var(--shadow-card)] md:block">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -1344,9 +1279,7 @@ export function InventoryPageClient() {
                           </TableCell>
                           <TableCell
                             className={`text-right font-semibold tabular-nums ${
-                              isPositive
-                                ? "text-emerald-700 dark:text-emerald-300"
-                                : "text-destructive"
+                              isPositive ? "text-success" : "text-danger"
                             }`}
                           >
                             {isPositive ? "+" : ""}
@@ -1398,7 +1331,7 @@ export function InventoryPageClient() {
                   return (
                     <div
                       key={mov.id}
-                      className="rounded-xl border bg-card p-4 shadow-xs"
+                      className="rounded-xl border border-border bg-card p-4 shadow-[var(--shadow-card)]"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
@@ -1417,7 +1350,7 @@ export function InventoryPageClient() {
                       <div className="mt-2.5 flex items-center justify-between text-xs tabular-nums">
                         <span
                           className={`font-semibold ${
-                            isPositive ? "text-emerald-700" : "text-destructive"
+                            isPositive ? "text-success" : "text-danger"
                           }`}
                         >
                           {isPositive ? "+" : ""}
@@ -1443,7 +1376,7 @@ export function InventoryPageClient() {
 
               {/* Pagination */}
               {movementsMeta && movementsMeta.totalPages > 1 ? (
-                <div className="flex items-center justify-between rounded-xl border bg-card px-4 py-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-xs shadow-[var(--shadow-card)]">
                   <span className="text-muted-foreground">
                     Halaman {movementsMeta.page} dari {movementsMeta.totalPages}{" "}
                     ({movementsMeta.total} mutasi)

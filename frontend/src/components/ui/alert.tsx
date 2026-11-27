@@ -8,13 +8,13 @@ const alertVariants = cva(
   {
     variants: {
       variant: {
-        default: "border-border bg-muted/40 text-foreground",
+        default: "border-border bg-muted/45 text-foreground",
         destructive:
-          "border-destructive/30 bg-destructive/10 text-destructive [&>svg]:text-destructive",
+          "border-danger/25 bg-danger/[0.07] text-[#8f352c] [&>svg]:text-danger",
         warning:
-          "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300",
+          "border-warning/30 bg-warning/[0.08] text-[#7d571d] [&>svg]:text-warning",
         success:
-          "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300",
+          "border-success/25 bg-success/[0.07] text-[#1c6448] [&>svg]:text-success",
       },
     },
     defaultVariants: {
@@ -42,7 +42,7 @@ function AlertTitle({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="alert-title"
-      className={cn("font-medium", className)}
+      className={cn("text-[13px] font-semibold", className)}
       {...props}
     />
   );
@@ -52,7 +52,7 @@ function AlertDescription({ className, ...props }: React.ComponentProps<"div">) 
   return (
     <div
       data-slot="alert-description"
-      className={cn("text-sm leading-6 opacity-90", className)}
+      className={cn("text-[13px] leading-5 opacity-90", className)}
       {...props}
     />
   );

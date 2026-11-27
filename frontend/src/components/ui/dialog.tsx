@@ -9,9 +9,10 @@ import { useHasMounted } from "@/hooks/use-has-mounted";
 import { cn } from "@/lib/utils";
 
 const panelSizes = {
-  sm: "sm:max-w-sm",
+  sm: "sm:max-w-md",
   md: "sm:max-w-lg",
   lg: "sm:max-w-2xl",
+  xl: "sm:max-w-4xl",
 } as const;
 
 export interface DialogProps {
@@ -115,7 +116,7 @@ export function Dialog({
       role="presentation"
     >
       <div
-        className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+        className="absolute inset-0 bg-[#1c130d]/55 backdrop-blur-[3px]"
         onClick={() => onOpenChange(false)}
         aria-hidden="true"
       />
@@ -126,17 +127,20 @@ export function Dialog({
         aria-modal="true"
         aria-labelledby={titleId}
         className={cn(
-          "relative z-10 max-h-[92vh] w-full overflow-y-auto rounded-t-2xl border bg-background p-6 shadow-2xl outline-none sm:rounded-2xl",
+          "relative z-10 flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-xl border border-border bg-card shadow-[0_24px_60px_-12px_rgba(41,34,30,0.35)] outline-none sm:rounded-xl",
           panelSizes[size],
         )}
       >
-        <div className="mb-5 flex items-start justify-between gap-4">
+        <div className="flex items-start justify-between gap-4 border-b border-border px-6 py-5">
           <div className="space-y-1">
-            <h2 id={titleId} className="text-lg font-semibold tracking-tight">
+            <h2
+              id={titleId}
+              className="text-base font-semibold tracking-tight text-foreground"
+            >
               {title}
             </h2>
             {description ? (
-              <p className="text-sm leading-6 text-muted-foreground">
+              <p className="text-[13px] leading-5 text-muted-foreground">
                 {description}
               </p>
             ) : null}
@@ -144,8 +148,8 @@ export function Dialog({
           <Button
             type="button"
             variant="ghost"
-            size="icon"
-            className="size-8 shrink-0"
+            size="icon-sm"
+            className="-mr-2 -mt-1 shrink-0 text-muted-foreground"
             onClick={() => onOpenChange(false)}
             aria-label="Tutup dialog"
           >
@@ -153,10 +157,12 @@ export function Dialog({
           </Button>
         </div>
 
-        {children}
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+          {children}
+        </div>
 
         {footer ? (
-          <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <div className="flex flex-col-reverse gap-2 border-t border-border bg-muted/30 px-6 py-4 sm:flex-row sm:justify-end">
             {footer}
           </div>
         ) : null}

@@ -43,20 +43,22 @@ const ToastContext = createContext<ToastContextValue | null>(null);
 
 const variantStyles: Record<
   ToastVariant,
-  { icon: typeof Info; iconClassName: string }
+  { icon: typeof Info; iconClassName: string; accent: string }
 > = {
   success: {
     icon: CircleCheck,
-    iconClassName:
-      "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+    iconClassName: "bg-success/10 text-success",
+    accent: "before:bg-success",
   },
   error: {
     icon: CircleAlert,
-    iconClassName: "bg-destructive/10 text-destructive",
+    iconClassName: "bg-danger/10 text-danger",
+    accent: "before:bg-danger",
   },
   info: {
     icon: Info,
     iconClassName: "bg-primary/10 text-primary",
+    accent: "before:bg-primary",
   },
 };
 
@@ -124,18 +126,21 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                   <div
                     key={item.id}
                     role={item.variant === "error" ? "alert" : "status"}
-                    className="pointer-events-auto flex w-full animate-[toast-in_180ms_ease-out] items-start gap-3 rounded-xl border bg-background p-4 shadow-lg"
+                    className={cn(
+                      "pointer-events-auto relative flex w-full animate-[toast-in_180ms_ease-out] items-start gap-3 overflow-hidden rounded-lg border border-border bg-card p-4 pl-5 shadow-[0_12px_32px_-8px_rgba(41,34,30,0.24)] before:absolute before:inset-y-0 before:left-0 before:w-1",
+                      style.accent,
+                    )}
                   >
                     <span
                       className={cn(
-                        "flex size-8 shrink-0 items-center justify-center rounded-full",
+                        "flex size-8 shrink-0 items-center justify-center rounded-md",
                         style.iconClassName,
                       )}
                     >
                       <Icon className="size-4" aria-hidden="true" />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium leading-5">
+                      <p className="text-[13px] font-semibold leading-5">
                         {item.title}
                       </p>
                       {item.description ? (
@@ -147,8 +152,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                     <Button
                       type="button"
                       variant="ghost"
-                      size="icon"
-                      className="size-7 shrink-0 text-muted-foreground"
+                      size="icon-sm"
+                      className="-mr-1 -mt-1 size-7 shrink-0 text-muted-foreground"
                       onClick={() => dismiss(item.id)}
                       aria-label="Tutup notifikasi"
                     >
