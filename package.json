@@ -48,6 +48,8 @@
     "test:bakery:stage8:4": "npm run test:bakery:stage8:4 --workspace backend",
     "test:bakery:stage8:5": "npm run test:bakery:stage8:5 --workspace backend",
     "test:bakery:stage9:2": "npm run test:bakery:stage9:2 --workspace backend",
+    "test:bakery:ppn": "npm run test:bakery:ppn --workspace backend",
+    "test:bakery:discount": "npm run test:bakery:discount --workspace backend",
     "auth:check": "npm run auth:check --workspace backend",
     "test:auth": "npm run test:auth --workspace backend",
     "test:rooms": "npm run test:rooms --workspace backend",

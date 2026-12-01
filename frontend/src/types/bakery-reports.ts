@@ -1,4 +1,4 @@
-import type { PaymentMethod } from "./sale";
+import type { DiscountType, PaymentMethod } from "./sale";
 
 export type ReportPreset =
   | "today"
@@ -32,8 +32,11 @@ export interface DailySalesPoint {
   transactions: number;
   itemsSold?: number;
   grossSales?: number;
+  itemDiscount?: number;
+  globalDiscount?: number;
   discount?: number;
   netSales?: number;
+  totalTax?: number;
   totalRevenue: number;
   totalCogs?: number | null;
   grossProfit?: number | null;
@@ -56,6 +59,8 @@ export interface ReportTopProduct {
   unit: string;
   quantitySold: number;
   grossSales: number;
+  itemDiscount?: number;
+  allocatedGlobalDiscount?: number;
   allocatedDiscount: number;
   netSales: number;
   totalCogs: number | null;
@@ -75,8 +80,16 @@ export interface ReportTransactionRow {
   itemCount: number;
   totalQuantity: number;
   subtotal: number;
+  itemDiscountTotal: number;
+  subtotalAfterItemDiscount: number;
+  globalDiscountType: DiscountType;
+  globalDiscountValue: number;
+  globalDiscountAmount: number;
   discount: number;
   netSales: number;
+  taxEnabled: boolean;
+  taxRate: number;
+  tax: number;
   totalAmount: number;
   totalCogs: number | null;
   grossProfit: number | null;
@@ -100,6 +113,8 @@ export interface BakerySalesReportData {
     totalTransactions: number;
     totalItemsSold: number;
     grossSales: number;
+    totalItemDiscount: number;
+    totalGlobalDiscount: number;
     totalDiscount: number;
     netSales: number;
     totalTax: number;

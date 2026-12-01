@@ -99,13 +99,33 @@ export function ProductDetailDialog({
         <div className="grid grid-cols-2 gap-3 rounded-xl border border-border/80 bg-muted/30 p-3.5 text-sm sm:grid-cols-3">
           <div>
             <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-muted-foreground">
-              Harga Jual
+              {product.discountEnabled && product.discountAmount > 0
+                ? "Harga Normal"
+                : "Harga Jual"}
             </p>
-            <p className="mt-0.5 font-semibold text-foreground tabular-nums">
-              {isRawMaterial && product.sellingPrice === 0
-                ? "Tidak dijual POS"
-                : formatCurrency(product.sellingPrice)}
-            </p>
+            {product.discountEnabled && product.discountAmount > 0 ? (
+              <div className="mt-0.5 space-y-0.5 tabular-nums">
+                <p className="text-xs text-muted-foreground line-through">
+                  {formatCurrency(product.sellingPrice)}
+                </p>
+                <p className="font-semibold text-success">
+                  {formatCurrency(product.discountedPrice)}
+                </p>
+                <p className="text-[11px] text-success">
+                  Diskon{" "}
+                  {product.discountType === "PERCENTAGE"
+                    ? `${product.discountValue}%`
+                    : formatCurrency(product.discountValue)}{" "}
+                  (Aktif)
+                </p>
+              </div>
+            ) : (
+              <p className="mt-0.5 font-semibold text-foreground tabular-nums">
+                {isRawMaterial && product.sellingPrice === 0
+                  ? "Tidak dijual POS"
+                  : formatCurrency(product.sellingPrice)}
+              </p>
+            )}
           </div>
 
           <div>

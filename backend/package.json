@@ -40,6 +40,8 @@
     "test:bakery:stage8:4": "tsx scripts/bakery-stage8-4-test.ts",
     "test:bakery:stage8:5": "tsx scripts/bakery-stage8-5-test.ts",
     "test:bakery:stage9:2": "tsx scripts/bakery-stage9-2-test.ts",
+    "test:bakery:ppn": "tsx scripts/bakery-ppn-test.ts",
+    "test:bakery:discount": "tsx scripts/bakery-discount-test.ts",
     "auth:check": "tsx scripts/verify-auth.ts",
     "test:auth": "tsx scripts/auth-smoke-test.ts",
     "test:rooms": "tsx scripts/room-smoke-test.ts",

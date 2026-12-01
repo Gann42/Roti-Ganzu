@@ -1,6 +1,7 @@
 import type { PurchaseDashboardSummary } from "./purchase";
 
 export type PaymentMethod = "CASH" | "TRANSFER" | "QRIS" | "DEBIT";
+export type DiscountType = "NONE" | "PERCENTAGE" | "FIXED";
 
 export interface StoreReceiptInfo {
   storeName: string;
@@ -9,7 +10,10 @@ export interface StoreReceiptInfo {
   phone: string | null;
   receiptHeader: string | null;
   receiptFooter: string | null;
+  taxEnabled?: boolean;
   taxRate: number;
+  cashierMaxDiscountPercent?: number;
+  cashierMaxDiscountAmount?: number;
 }
 
 export interface SaleItemDetail {
@@ -21,8 +25,11 @@ export interface SaleItemDetail {
   quantity: number;
   unitPrice: number;
   costPrice: number | null;
+  discountType: DiscountType;
+  discountValue: number;
   discount: number;
   subtotal: number;
+  netSubtotal: number;
 }
 
 export interface SalePaymentDetail {
@@ -48,7 +55,15 @@ export interface SaleRecord {
   };
   customerName: string | null;
   subtotal: number;
+  itemDiscountTotal: number;
+  subtotalAfterItemDiscount: number;
+  globalDiscountType: DiscountType;
+  globalDiscountValue: number;
+  globalDiscountAmount: number;
   discount: number;
+  taxableAmount: number;
+  taxEnabled: boolean;
+  taxRate: number;
   tax: number;
   totalAmount: number;
   paidAmount: number;
@@ -101,12 +116,19 @@ export interface CreateSalePayload {
   items: Array<{
     productId: string;
     quantity: number;
+    unitPrice?: number;
+    discountedPrice?: number;
+    discountType?: DiscountType;
+    discountValue?: number;
   }>;
   paymentMethod: PaymentMethod;
   paidAmount: number;
   paymentConfirmed: boolean;
   referenceNumber?: string | null;
+  globalDiscountType?: DiscountType;
+  globalDiscountValue?: number;
   discount?: number;
+  expectedTotal?: number;
   customerName?: string | null;
   notes?: string | null;
 }

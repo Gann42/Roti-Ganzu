@@ -15,6 +15,7 @@ import {
   ShoppingBag,
   ShoppingCart,
   Store,
+  Tag,
   Trash2,
   X,
 } from "lucide-react";
@@ -23,6 +24,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { ProductImage } from "@/components/shared/product-image";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -31,10 +33,19 @@ import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/features/auth";
 import { listCategories } from "@/features/categories";
 import { listProducts } from "@/features/products";
-import { StoreSettingsDialog } from "@/features/store-settings";
+import {
+  getStoreSetting,
+  StoreSettingsDialog,
+} from "@/features/store-settings";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { getApiErrorMessage } from "@/lib/api-error";
 import { formatCurrency, formatNumber } from "@/lib/format";
+import { formatTaxRate } from "@/lib/ppn";
+import {
+  calculateOrderPricing,
+  formatDiscountBadge,
+  type DiscountType,
+} from "@/lib/pricing";
 import type { CategoryItem } from "@/types/category";
 import type { ProductItem } from "@/types/product";
 import type { PaymentMethod, SaleRecord } from "@/types/sale";
@@ -46,6 +57,7 @@ import {
   getMidtransConfig,
   type MidtransConfigData,
 } from "../api/sales-api";
+import { DiscountDialog } from "./discount-dialog";
 import { ReceiptDialog } from "./receipt-dialog";
 
 interface SnapResult {
@@ -72,11 +84,33 @@ interface PendingMidtransState {
 }
 
 interface CheckoutSnapshot {
-  items: Array<{ productId: string; quantity: number }>;
-  discount: number;
+  items: Array<{
+    productId: string;
+    quantity: number;
+    unitPrice: number;
+    discountedPrice: number;
+    discountType: DiscountType;
+    discountValue: number;
+  }>;
+  globalDiscountType: DiscountType;
+  globalDiscountValue: number;
+  totalDiscount: number;
   grandTotal: number;
   customerName: string | null;
   idempotencyKey: string;
+}
+
+function getEffectiveProductDiscount(product: ProductItem): {
+  type: DiscountType;
+  value: number;
+} {
+  if (product.discountEnabled && product.discountAmount > 0) {
+    return {
+      type: product.discountType,
+      value: product.discountValue,
+    };
+  }
+  return { type: "NONE", value: 0 };
 }
 
 function extractVaFromSnapResult(result?: SnapResult): {
@@ -153,6 +187,17 @@ export function PosPageClient() {
   const { toast } = useToast();
   const isAdmin = user?.role === "ADMIN";
   const [storeSettingsOpen, setStoreSettingsOpen] = useState(false);
+  const [storeSetting, setStoreSetting] = useState<{
+    taxEnabled: boolean;
+    taxRate: number;
+    cashierMaxDiscountPercent: number;
+    cashierMaxDiscountAmount: number;
+  }>({
+    taxEnabled: false,
+    taxRate: 11,
+    cashierMaxDiscountPercent: 20,
+    cashierMaxDiscountAmount: 50_000,
+  });
 
   // Katalog produk & kategori
   const [products, setProducts] = useState<ProductItem[]>([]);
@@ -169,7 +214,12 @@ export function PosPageClient() {
   const [cart, setCart] = useState<CartLine[]>([]);
   const cartRef = useRef<CartLine[]>([]);
   const [customerName, setCustomerName] = useState("");
-  const [discountInput, setDiscountInput] = useState("0");
+  const [globalDiscount, setGlobalDiscount] = useState<{
+    type: DiscountType;
+    value: number;
+  }>({ type: "NONE", value: 0 });
+  const [globalDiscountDialogOpen, setGlobalDiscountDialogOpen] =
+    useState(false);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("CASH");
   const [paidAmountInput, setPaidAmountInput] = useState("");
   const [referenceNumber, setReferenceNumber] = useState("");
@@ -301,25 +351,39 @@ export function PosPageClient() {
 
     async function loadCatalog() {
       try {
-        const [allProducts, allCategories] = await Promise.all([
+        const [allProducts, allCategories, loadedStore] = await Promise.all([
           fetchAllActiveProducts(),
           fetchAllActiveCategories(),
+          getStoreSetting(),
         ]);
 
         if (!active) return;
         setProducts(allProducts);
         setCategories(allCategories);
+        if (loadedStore) {
+          setStoreSetting({
+            taxEnabled: Boolean(loadedStore.taxEnabled),
+            taxRate: Number(loadedStore.taxRate),
+            cashierMaxDiscountPercent: Number(
+              loadedStore.cashierMaxDiscountPercent ?? 20,
+            ),
+            cashierMaxDiscountAmount: Number(
+              loadedStore.cashierMaxDiscountAmount ?? 50_000,
+            ),
+          });
+        }
         setLoadError(null);
 
-        // Sinkronkan stok terbaru ke item keranjang bila ada perubahan stok.
+        // Sinkronkan stok & konfigurasi diskon produk terbaru dari database.
         const map = new Map(allProducts.map((p) => [p.id, p]));
         const syncedCart = cartRef.current
           .map((line) => {
             const latest = map.get(line.product.id);
             if (!latest || latest.stock <= 0) return null;
+            const nextQty = Math.min(line.quantity, latest.stock);
             return {
               product: latest,
-              quantity: Math.min(line.quantity, latest.stock),
+              quantity: nextQty,
             };
           })
           .filter((item): item is CartLine => item !== null);
@@ -362,27 +426,44 @@ export function PosPageClient() {
     [cart],
   );
 
-  const subtotal = useMemo(
-    () =>
-      cart.reduce(
-        (sum, line) => sum + line.product.sellingPrice * line.quantity,
-        0,
-      ),
-    [cart],
-  );
-
   const totalItemsCount = useMemo(
     () => cart.reduce((sum, line) => sum + line.quantity, 0),
     [cart],
   );
 
-  const parsedDiscount = useMemo(() => {
-    const val = Number(discountInput);
-    if (!Number.isFinite(val) || val < 0) return 0;
-    return Math.min(val, subtotal);
-  }, [discountInput, subtotal]);
-
-  const grandTotal = Math.max(0, subtotal - parsedDiscount);
+  const pricing = useMemo(
+    () =>
+      calculateOrderPricing({
+        items: cart.map((line) => {
+          const eff = getEffectiveProductDiscount(line.product);
+          return {
+            unitPrice: line.product.sellingPrice,
+            quantity: line.quantity,
+            discountType: eff.type,
+            discountValue: eff.value,
+          };
+        }),
+        globalDiscountType: globalDiscount.type,
+        globalDiscountValue: globalDiscount.value,
+        taxEnabled: storeSetting.taxEnabled,
+        taxRate: storeSetting.taxRate,
+      }),
+    [
+      cart,
+      globalDiscount.type,
+      globalDiscount.value,
+      storeSetting.taxEnabled,
+      storeSetting.taxRate,
+    ],
+  );
+  const subtotal = pricing.subtotal;
+  const itemDiscountTotal = pricing.itemDiscountTotal;
+  const subtotalAfterItemDiscount = pricing.subtotalAfterItemDiscount;
+  const globalDiscountAmount = pricing.globalDiscountAmount;
+  const totalDiscount = pricing.totalDiscount;
+  const subtotalAfterAllDiscounts = pricing.taxableAmount;
+  const taxAmount = pricing.taxAmount;
+  const grandTotal = pricing.totalAmount;
   const parsedPaidAmount = Number(paidAmountInput);
   const isPaidValidNumber =
     paidAmountInput.trim() !== "" && Number.isFinite(parsedPaidAmount);
@@ -406,36 +487,82 @@ export function PosPageClient() {
   };
 
   const syncPaymentAfterCartChange = useCallback(
-    (nextCart: CartLine[], nextDiscountRaw = discountInput) => {
+    (
+      nextCart: CartLine[],
+      nextGlobal: { type: DiscountType; value: number } = globalDiscount,
+    ) => {
       if (nextCart.length === 0) {
-        setDiscountInput("0");
+        setGlobalDiscount({ type: "NONE", value: 0 });
         setPaidAmountInput("");
         setPaymentConfirmed(false);
         return;
       }
 
-      const nextSub = nextCart.reduce(
-        (sum, line) => sum + line.product.sellingPrice * line.quantity,
-        0,
-      );
-      const rawD = Number(nextDiscountRaw);
-      const safeD =
-        Number.isFinite(rawD) && rawD > 0 ? Math.min(rawD, nextSub) : 0;
-      const nextTotal = Math.max(0, nextSub - safeD);
+      const prelim = calculateOrderPricing({
+        items: nextCart.map((line) => {
+          const eff = getEffectiveProductDiscount(line.product);
+          return {
+            unitPrice: line.product.sellingPrice,
+            quantity: line.quantity,
+            discountType: eff.type,
+            discountValue: eff.value,
+          };
+        }),
+        globalDiscountType: "NONE",
+        globalDiscountValue: 0,
+        taxEnabled: storeSetting.taxEnabled,
+        taxRate: storeSetting.taxRate,
+      });
+
+      let safeGlobal = nextGlobal;
+      if (
+        nextGlobal.type === "FIXED" &&
+        nextGlobal.value > prelim.subtotalAfterItemDiscount
+      ) {
+        safeGlobal =
+          prelim.subtotalAfterItemDiscount > 0
+            ? { type: "FIXED", value: prelim.subtotalAfterItemDiscount }
+            : { type: "NONE", value: 0 };
+        setGlobalDiscount(safeGlobal);
+      }
+
+      const nextTotal = calculateOrderPricing({
+        items: nextCart.map((line) => {
+          const eff = getEffectiveProductDiscount(line.product);
+          return {
+            unitPrice: line.product.sellingPrice,
+            quantity: line.quantity,
+            discountType: eff.type,
+            discountValue: eff.value,
+          };
+        }),
+        globalDiscountType: safeGlobal.type,
+        globalDiscountValue: safeGlobal.value,
+        taxEnabled: storeSetting.taxEnabled,
+        taxRate: storeSetting.taxRate,
+      }).totalAmount;
 
       if (paymentMethod !== "CASH") {
         setPaidAmountInput(nextTotal > 0 ? String(nextTotal) : "");
         setPaymentConfirmed(false);
       }
     },
-    [discountInput, paymentMethod],
+    [
+      globalDiscount,
+      paymentMethod,
+      storeSetting.taxEnabled,
+      storeSetting.taxRate,
+    ],
   );
 
-  function commitCart(nextCart: CartLine[]) {
+  function commitCart(
+    nextCart: CartLine[],
+    nextGlobal: { type: DiscountType; value: number } = globalDiscount,
+  ) {
     cartRef.current = nextCart;
     setCart(nextCart);
     setPendingMidtrans(null);
-    syncPaymentAfterCartChange(nextCart);
+    syncPaymentAfterCartChange(nextCart, nextGlobal);
     resetIdempotency();
   }
 
@@ -471,7 +598,7 @@ export function PosPageClient() {
         return;
       }
       const nextCart = prev.map((line, i) =>
-        i === idx ? { product, quantity: line.quantity + 1 } : line,
+        i === idx ? { ...line, product, quantity: line.quantity + 1 } : line,
       );
       commitCart(nextCart);
       return;
@@ -502,9 +629,25 @@ export function PosPageClient() {
 
     commitCart(
       prev.map((line) =>
-        line.product.id === productId ? { ...line, quantity: nextQty } : line,
+        line.product.id === productId
+          ? {
+              ...line,
+              quantity: nextQty,
+            }
+          : line,
       ),
     );
+  }
+
+  function handleApplyGlobalDiscount(
+    discountType: DiscountType,
+    discountValue: number,
+  ) {
+    const nextGlobal = { type: discountType, value: discountValue };
+    setGlobalDiscount(nextGlobal);
+    setPendingMidtrans(null);
+    syncPaymentAfterCartChange(cartRef.current, nextGlobal);
+    resetIdempotency();
   }
 
   function handleRemoveItem(productId: string) {
@@ -514,7 +657,7 @@ export function PosPageClient() {
   function handleClearCart() {
     cartRef.current = [];
     setCart([]);
-    setDiscountInput("0");
+    setGlobalDiscount({ type: "NONE", value: 0 });
     setPaidAmountInput("");
     setReferenceNumber("");
     setPaymentConfirmed(false);
@@ -567,11 +710,22 @@ export function PosPageClient() {
     const snap = params.snapshot;
     const saleItems =
       snap?.items ??
-      cart.map((line) => ({
-        productId: line.product.id,
-        quantity: line.quantity,
-      }));
-    const saleDiscount = snap ? snap.discount : parsedDiscount;
+      cart.map((line) => {
+        const eff = getEffectiveProductDiscount(line.product);
+        return {
+          productId: line.product.id,
+          quantity: line.quantity,
+          unitPrice: line.product.sellingPrice,
+          discountedPrice: line.product.discountedPrice,
+          discountType: eff.type,
+          discountValue: eff.value,
+        };
+      });
+    const saleGlobalType = snap ? snap.globalDiscountType : globalDiscount.type;
+    const saleGlobalValue = snap
+      ? snap.globalDiscountValue
+      : globalDiscount.value;
+    const saleExpectedTotal = snap ? snap.grandTotal : grandTotal;
     const saleCustomer =
       snap !== undefined ? snap.customerName : customerName.trim() || null;
     const saleIdempotency = snap ? snap.idempotencyKey : idempotencyKey;
@@ -584,7 +738,9 @@ export function PosPageClient() {
         paidAmount: params.paidAmount,
         paymentConfirmed: true,
         referenceNumber: params.reference,
-        discount: saleDiscount,
+        globalDiscountType: saleGlobalType,
+        globalDiscountValue: saleGlobalValue,
+        expectedTotal: saleExpectedTotal,
         customerName: saleCustomer,
       });
 
@@ -595,7 +751,7 @@ export function PosPageClient() {
       cartRef.current = [];
       setCart([]);
       setCustomerName("");
-      setDiscountInput("0");
+      setGlobalDiscount({ type: "NONE", value: 0 });
       setPaidAmountInput("");
       setReferenceNumber("");
       setPaymentConfirmed(false);
@@ -793,11 +949,20 @@ export function PosPageClient() {
     }
 
     const snapshot: CheckoutSnapshot = {
-      items: cart.map((line) => ({
-        productId: line.product.id,
-        quantity: line.quantity,
-      })),
-      discount: parsedDiscount,
+      items: cart.map((line) => {
+        const eff = getEffectiveProductDiscount(line.product);
+        return {
+          productId: line.product.id,
+          quantity: line.quantity,
+          unitPrice: line.product.sellingPrice,
+          discountedPrice: line.product.discountedPrice,
+          discountType: eff.type,
+          discountValue: eff.value,
+        };
+      }),
+      globalDiscountType: globalDiscount.type,
+      globalDiscountValue: globalDiscount.value,
+      totalDiscount,
       grandTotal,
       customerName: customerName.trim() || null,
       idempotencyKey,
@@ -810,7 +975,7 @@ export function PosPageClient() {
     try {
       const res = await createMidtransSnapToken({
         grossAmount: snapshot.grandTotal,
-        discount: snapshot.discount,
+        discount: snapshot.totalDiscount,
         items: cart.map((line) => ({
           id: line.product.id,
           name: line.product.name,
@@ -1015,6 +1180,13 @@ export function PosPageClient() {
         title="POS Kasir"
         eyebrow="GANZU BAKERY · Point of Sale"
         description="Pilih produk, atur jumlah, lalu selesaikan pembayaran. Alur transaksi dibuat ringkas agar kasir tetap cepat."
+        badge={
+          <Badge variant={storeSetting.taxEnabled ? "success" : "muted"}>
+            {storeSetting.taxEnabled
+              ? `PPN Aktif ${formatTaxRate(storeSetting.taxRate)}%`
+              : "PPN Nonaktif"}
+          </Badge>
+        }
         actions={
           <>
             {isAdmin ? (
@@ -1025,7 +1197,7 @@ export function PosPageClient() {
                 onClick={() => setStoreSettingsOpen(true)}
               >
                 <Store aria-hidden="true" />
-                Identitas Toko
+                Pengaturan Toko &amp; PPN
               </Button>
             ) : null}
             {completedSale ? (
@@ -1192,6 +1364,13 @@ export function PosPageClient() {
                         <span className="absolute left-2 top-2 flex h-6 min-w-6 items-center justify-center rounded-md bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground shadow-sm tabular-nums">
                           {inCartQty}
                         </span>
+                      ) : product.discountEnabled && product.discountAmount > 0 ? (
+                        <span className="absolute left-2 top-2 rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-semibold text-white shadow-sm tabular-nums">
+                          Diskon{" "}
+                          {product.discountType === "PERCENTAGE"
+                            ? `${product.discountValue}%`
+                            : formatCurrency(product.discountValue)}
+                        </span>
                       ) : null}
                     </div>
 
@@ -1211,9 +1390,20 @@ export function PosPageClient() {
                       </div>
 
                       <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border/70 pt-2">
-                        <span className="text-[14px] font-semibold text-foreground tabular-nums">
-                          {formatCurrency(product.sellingPrice)}
-                        </span>
+                        {product.discountEnabled && product.discountAmount > 0 ? (
+                          <div className="min-w-0 tabular-nums">
+                            <span className="block text-[11px] text-muted-foreground line-through">
+                              {formatCurrency(product.sellingPrice)}
+                            </span>
+                            <span className="block text-[14px] font-semibold text-success">
+                              {formatCurrency(product.discountedPrice)}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-[14px] font-semibold text-foreground tabular-nums">
+                            {formatCurrency(product.sellingPrice)}
+                          </span>
+                        )}
                         <span
                           className={`inline-flex h-7 w-7 shrink-0 items-center justify-center gap-1 rounded-md text-[11px] font-semibold transition-colors sm:w-auto sm:px-2 ${
                             isOutOfStock
@@ -1283,80 +1473,123 @@ export function PosPageClient() {
                 </div>
               ) : (
                 <div className="divide-y divide-border">
-                  {cart.map((line) => (
-                    <div
-                      key={line.product.id}
-                      className="flex items-center justify-between gap-2.5 py-3"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-semibold text-foreground">
-                          {line.product.name}
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-                          {formatCurrency(line.product.sellingPrice)} ×{" "}
-                          {line.quantity} ={" "}
-                          <strong className="text-foreground">
-                            {formatCurrency(
-                              line.product.sellingPrice * line.quantity,
-                            )}
-                          </strong>
-                        </p>
-                      </div>
+                  {cart.map((line, index) => {
+                    const pricedLine = pricing.items[index];
+                    const grossLine =
+                      pricedLine?.grossSubtotal ??
+                      line.product.sellingPrice * line.quantity;
+                    const itemDisc = pricedLine?.discountAmount ?? 0;
+                    const netLine = pricedLine?.netSubtotal ?? grossLine;
+                    const hasItemDisc = itemDisc > 0;
+                    const effDisc = getEffectiveProductDiscount(line.product);
 
-                      <div className="flex items-center gap-1">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon-sm"
-                          className="size-7"
-                          disabled={submitting}
-                          onClick={() =>
-                            handleUpdateQuantity(line.product.id, -1)
-                          }
-                          aria-label={`Kurangi ${line.product.name}`}
-                        >
-                          <Minus className="size-3" aria-hidden="true" />
-                        </Button>
-                        <span className="w-6 text-center text-xs font-semibold tabular-nums">
-                          {line.quantity}
-                        </span>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon-sm"
-                          className="size-7"
-                          disabled={
-                            submitting || line.quantity >= line.product.stock
-                          }
-                          onClick={() =>
-                            handleUpdateQuantity(line.product.id, 1)
-                          }
-                          aria-label={`Tambah ${line.product.name}`}
-                        >
-                          <Plus className="size-3" aria-hidden="true" />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          className="size-7 text-muted-foreground hover:text-danger"
-                          disabled={submitting}
-                          onClick={() => handleRemoveItem(line.product.id)}
-                          aria-label={`Hapus ${line.product.name}`}
-                        >
-                          <Trash2 className="size-3.5" aria-hidden="true" />
-                        </Button>
+                    return (
+                      <div
+                        key={line.product.id}
+                        className="space-y-1.5 py-3"
+                      >
+                        <div className="flex items-start justify-between gap-2.5">
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-xs font-semibold text-foreground">
+                              {line.product.name}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
+                              {hasItemDisc ? (
+                                <>
+                                  <span className="line-through opacity-70">
+                                    {formatCurrency(line.product.sellingPrice)}
+                                  </span>{" "}
+                                  <span className="font-medium text-success">
+                                    {formatCurrency(line.product.discountedPrice)}
+                                  </span>
+                                </>
+                              ) : (
+                                formatCurrency(line.product.sellingPrice)
+                              )}{" "}
+                              × {line.quantity} ={" "}
+                              {hasItemDisc ? (
+                                <>
+                                  <span className="line-through opacity-70">
+                                    {formatCurrency(grossLine)}
+                                  </span>{" "}
+                                  <strong className="text-foreground">
+                                    {formatCurrency(netLine)}
+                                  </strong>
+                                </>
+                              ) : (
+                                <strong className="text-foreground">
+                                  {formatCurrency(grossLine)}
+                                </strong>
+                              )}
+                            </p>
+                            {hasItemDisc ? (
+                              <p className="mt-0.5 text-[10.5px] font-medium text-success tabular-nums">
+                                Diskon produk (
+                                {formatDiscountBadge(
+                                  effDisc.type,
+                                  effDisc.value,
+                                )}
+                                ): -{formatCurrency(itemDisc)}
+                              </p>
+                            ) : null}
+                          </div>
+
+                          <div className="flex items-center gap-1">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon-sm"
+                              className="size-7"
+                              disabled={submitting}
+                              onClick={() =>
+                                handleUpdateQuantity(line.product.id, -1)
+                              }
+                              aria-label={`Kurangi ${line.product.name}`}
+                            >
+                              <Minus className="size-3" aria-hidden="true" />
+                            </Button>
+                            <span className="w-6 text-center text-xs font-semibold tabular-nums">
+                              {line.quantity}
+                            </span>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon-sm"
+                              className="size-7"
+                              disabled={
+                                submitting || line.quantity >= line.product.stock
+                              }
+                              onClick={() =>
+                                handleUpdateQuantity(line.product.id, 1)
+                              }
+                              aria-label={`Tambah ${line.product.name}`}
+                            >
+                              <Plus className="size-3" aria-hidden="true" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              className="size-7 text-muted-foreground hover:text-danger"
+                              disabled={submitting}
+                              onClick={() => handleRemoveItem(line.product.id)}
+                              aria-label={`Hapus ${line.product.name}`}
+                            >
+                              <Trash2 className="size-3.5" aria-hidden="true" />
+                            </Button>
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
 
             {/* Ringkasan & Pembayaran */}
             <div className="space-y-3.5 border-t border-border bg-muted/25 p-4">
-              {/* Pelanggan & Diskon */}
-              <div className="grid grid-cols-2 gap-2.5">
+              {/* Pelanggan & Diskon Transaksi (Global) */}
+              <div className="space-y-2.5">
                 <div className="space-y-1">
                   <Label
                     htmlFor="pos-customer"
@@ -1374,58 +1607,113 @@ export function PosPageClient() {
                     disabled={submitting}
                   />
                 </div>
-                <div className="space-y-1">
-                  <Label
-                    htmlFor="pos-discount"
-                    className="text-[11px] text-muted-foreground"
-                  >
-                    Diskon (Rp)
-                  </Label>
-                  <Input
-                    id="pos-discount"
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    max={subtotal}
-                    step={1}
-                    value={discountInput}
-                    onChange={(e) => {
-                      const raw = e.target.value;
-                      setDiscountInput(raw);
-                      setPendingMidtrans(null);
-                      if (paymentMethod !== "CASH") {
-                        const d = Number(raw);
-                        const safeD =
-                          Number.isFinite(d) && d >= 0
-                            ? Math.min(d, subtotal)
-                            : 0;
-                        setPaidAmountInput(
-                          String(Math.max(0, subtotal - safeD)),
-                        );
-                        setPaymentConfirmed(false);
-                      }
-                      resetIdempotency();
-                    }}
-                    className="h-8 text-xs"
-                    disabled={submitting || cart.length === 0}
-                  />
+
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs">
+                  <div className="min-w-0">
+                    <p className="font-medium text-foreground">
+                      Diskon Transaksi (Global)
+                    </p>
+                    <p className="truncate text-[11px] text-muted-foreground tabular-nums">
+                      {globalDiscountAmount > 0
+                        ? `${formatDiscountBadge(globalDiscount.type, globalDiscount.value)} · -${formatCurrency(globalDiscountAmount)}`
+                        : "Belum ada diskon global"}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {globalDiscountAmount > 0 ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 px-2 text-[11px] text-destructive hover:text-destructive"
+                        disabled={submitting || cart.length === 0}
+                        onClick={() => handleApplyGlobalDiscount("NONE", 0)}
+                      >
+                        Hapus
+                      </Button>
+                    ) : null}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      id="pos-global-discount-btn"
+                      className="h-7 px-2.5 text-[11px]"
+                      disabled={submitting || cart.length === 0}
+                      onClick={() => setGlobalDiscountDialogOpen(true)}
+                    >
+                      <Tag className="size-3" aria-hidden="true" />
+                      {globalDiscountAmount > 0 ? "Ubah" : "Atur Diskon"}
+                    </Button>
+                  </div>
                 </div>
               </div>
 
               {/* Totals */}
               <div className="space-y-1 rounded-xl border bg-card p-3 text-xs tabular-nums">
                 <div className="flex justify-between text-muted-foreground">
-                  <span>Subtotal</span>
+                  <span>Subtotal Awal</span>
                   <span>{formatCurrency(subtotal)}</span>
                 </div>
-                {parsedDiscount > 0 ? (
-                  <div className="flex justify-between text-success">
-                    <span>Diskon</span>
-                    <span>-{formatCurrency(parsedDiscount)}</span>
+
+                {itemDiscountTotal > 0 ? (
+                  <div className="space-y-0.5 rounded-md bg-success/[0.06] px-2 py-1.5">
+                    {cart.map((line, index) => {
+                      const dAmt = pricing.items[index]?.discountAmount ?? 0;
+                      if (dAmt <= 0) return null;
+                      const effDisc = getEffectiveProductDiscount(line.product);
+                      return (
+                        <div
+                          key={line.product.id}
+                          className="flex justify-between gap-2 text-[11px] text-success"
+                        >
+                          <span className="truncate">
+                            • {line.product.name} (
+                            {formatDiscountBadge(effDisc.type, effDisc.value)}
+                            )
+                          </span>
+                          <span className="shrink-0">
+                            -{formatCurrency(dAmt)}
+                          </span>
+                        </div>
+                      );
+                    })}
+                    <div className="flex justify-between border-t border-success/20 pt-0.5 font-medium text-success">
+                      <span>Total Diskon Produk</span>
+                      <span>-{formatCurrency(itemDiscountTotal)}</span>
+                    </div>
                   </div>
                 ) : null}
+
+                {globalDiscountAmount > 0 ? (
+                  <div className="flex justify-between text-success">
+                    <span>
+                      Diskon Transaksi (
+                      {formatDiscountBadge(
+                        globalDiscount.type,
+                        globalDiscount.value,
+                      )}
+                      )
+                    </span>
+                    <span>-{formatCurrency(globalDiscountAmount)}</span>
+                  </div>
+                ) : null}
+
+                {totalDiscount > 0 ? (
+                  <div className="flex justify-between border-t border-dashed border-border pt-1 font-medium text-foreground">
+                    <span>Subtotal Setelah Diskon</span>
+                    <span>{formatCurrency(subtotalAfterAllDiscounts)}</span>
+                  </div>
+                ) : null}
+
+                {storeSetting.taxEnabled ? (
+                  <div className="flex justify-between text-muted-foreground">
+                    <span>PPN ({formatTaxRate(storeSetting.taxRate)}%)</span>
+                    <span>{formatCurrency(taxAmount)}</span>
+                  </div>
+                ) : null}
+
                 <div className="flex items-center justify-between border-t pt-2 text-base font-bold text-foreground">
-                  <span>Total Bayar</span>
+                  <span>Total Pembayaran</span>
                   <span className="text-primary">
                     {formatCurrency(grandTotal)}
                   </span>
@@ -1625,8 +1913,12 @@ export function PosPageClient() {
                                     items: cart.map((line) => ({
                                       productId: line.product.id,
                                       quantity: line.quantity,
+                                      discountType: line.discountType,
+                                      discountValue: line.discountValue,
                                     })),
-                                    discount: parsedDiscount,
+                                    globalDiscountType: globalDiscount.type,
+                                    globalDiscountValue: globalDiscount.value,
+                                    totalDiscount,
                                     grandTotal: pendingMidtrans.expectedAmount,
                                     customerName: customerName.trim() || null,
                                     idempotencyKey,
@@ -1772,8 +2064,52 @@ export function PosPageClient() {
         <StoreSettingsDialog
           open={storeSettingsOpen}
           onOpenChange={setStoreSettingsOpen}
+          onSaved={(updated) => {
+            setStoreSetting({
+              taxEnabled: updated.taxEnabled,
+              taxRate: updated.taxRate,
+              cashierMaxDiscountPercent: updated.cashierMaxDiscountPercent,
+              cashierMaxDiscountAmount: updated.cashierMaxDiscountAmount,
+            });
+            setPendingMidtrans(null);
+            if (paymentMethod !== "CASH" && cartRef.current.length > 0) {
+              const nextTotal = calculateOrderPricing({
+                items: cartRef.current.map((line) => {
+                  const eff = getEffectiveProductDiscount(line.product);
+                  return {
+                    unitPrice: line.product.sellingPrice,
+                    quantity: line.quantity,
+                    discountType: eff.type,
+                    discountValue: eff.value,
+                  };
+                }),
+                globalDiscountType: globalDiscount.type,
+                globalDiscountValue: globalDiscount.value,
+                taxEnabled: updated.taxEnabled,
+                taxRate: updated.taxRate,
+              }).totalAmount;
+              setPaidAmountInput(nextTotal > 0 ? String(nextTotal) : "");
+              setPaymentConfirmed(false);
+            }
+          }}
         />
       ) : null}
+
+      {/* Dialog Diskon Transaksi (Global) */}
+      <DiscountDialog
+        open={globalDiscountDialogOpen}
+        onOpenChange={setGlobalDiscountDialogOpen}
+        title="Diskon Transaksi (Global)"
+        subtitle={`Dihitung dari subtotal setelah diskon produk (${formatCurrency(subtotalAfterItemDiscount)})`}
+        baseAmount={subtotalAfterItemDiscount}
+        initialType={globalDiscount.type}
+        initialValue={globalDiscount.value}
+        isAdmin={isAdmin}
+        cashierMaxPercent={storeSetting.cashierMaxDiscountPercent}
+        cashierMaxAmount={storeSetting.cashierMaxDiscountAmount}
+        cashierMaxRemainingAmount={storeSetting.cashierMaxDiscountAmount}
+        onApply={handleApplyGlobalDiscount}
+      />
     </div>
   );
 }

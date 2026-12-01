@@ -8,6 +8,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { useAuth } from "@/features/auth";
 import { StoreSettingsDialog } from "@/features/store-settings";
 import { formatCurrency, formatDateTime, formatNumber } from "@/lib/format";
+import { formatTaxRate } from "@/lib/ppn";
 import type { PaymentMethod, SaleRecord, StoreReceiptInfo } from "@/types/sale";
 import type { StoreSettingItem } from "@/types/store-setting";
 
@@ -34,6 +35,34 @@ function escapeHtml(value: string): string {
     .replaceAll('"', "&quot;");
 }
 
+function resolveReceiptSummary(sale: SaleRecord) {
+  const effectiveItemDiscountTotal = sale.itemDiscountTotal ?? 0;
+  const hasExplicitDisc =
+    effectiveItemDiscountTotal > 0 || (sale.globalDiscountAmount ?? 0) > 0;
+  const effectiveGlobalDiscount = hasExplicitDisc
+    ? (sale.globalDiscountAmount ?? 0)
+    : sale.discount;
+  const globalDiscLabel =
+    sale.globalDiscountType === "PERCENTAGE" && sale.globalDiscountValue > 0
+      ? `Diskon Global (${formatTaxRate(sale.globalDiscountValue)}%)`
+      : "Diskon Global";
+  const subtotalAfterDiscount =
+    sale.discount > 0
+      ? (sale.taxableAmount ?? Math.max(0, sale.subtotal - sale.discount))
+      : sale.subtotal;
+  const hasPpn = Boolean(sale.taxEnabled || sale.tax > 0);
+  const ppnLabel = `PPN (${formatTaxRate(sale.taxRate)}%)`;
+
+  return {
+    effectiveItemDiscountTotal,
+    effectiveGlobalDiscount,
+    globalDiscLabel,
+    subtotalAfterDiscount,
+    hasPpn,
+    ppnLabel,
+  };
+}
+
 function buildThermalHtml(sale: SaleRecord, width: ThermalWidth): string {
   const storeName = sale.store?.storeName ?? "GANZU BAKERY";
   const tagline = sale.store?.tagline ?? "Freshly Baked Everyday";
@@ -46,17 +75,39 @@ function buildThermalHtml(sale: SaleRecord, width: ThermalWidth): string {
   const fontSize = width === "58mm" ? "10px" : "11px";
 
   const itemsHtml = sale.items
-    .map(
-      (item) => `
+    .map((item) => {
+      const itemNet =
+        item.netSubtotal ?? Math.max(0, item.subtotal - item.discount);
+      const discLabel =
+        item.discountType === "PERCENTAGE" && item.discountValue > 0
+          ? `Diskon item (${formatTaxRate(item.discountValue)}%)`
+          : "Diskon item";
+
+      return `
       <div class="item">
         <div class="item-name">${escapeHtml(item.productName)}</div>
         <div class="row">
           <span>${formatNumber(item.quantity)} ${escapeHtml(item.unit)} x ${escapeHtml(formatCurrency(item.unitPrice))}</span>
           <span>${escapeHtml(formatCurrency(item.subtotal))}</span>
         </div>
-      </div>`,
-    )
+        ${
+          item.discount > 0
+            ? `<div class="row muted"><span>${escapeHtml(discLabel)}</span><span>-${escapeHtml(formatCurrency(item.discount))}</span></div>
+        <div class="row bold"><span>Total item</span><span>${escapeHtml(formatCurrency(itemNet))}</span></div>`
+            : ""
+        }
+      </div>`;
+    })
     .join("");
+
+  const {
+    effectiveItemDiscountTotal,
+    effectiveGlobalDiscount,
+    globalDiscLabel,
+    subtotalAfterDiscount,
+    hasPpn,
+    ppnLabel,
+  } = resolveReceiptSummary(sale);
 
   const statusLabel =
     sale.paymentMethod === "CASH"
@@ -113,9 +164,11 @@ function buildThermalHtml(sale: SaleRecord, width: ThermalWidth): string {
   ${itemsHtml}
 
   <div class="divider"></div>
-  <div class="row"><span>Subtotal</span><span>${escapeHtml(formatCurrency(sale.subtotal))}</span></div>
-  ${sale.discount > 0 ? `<div class="row"><span>Diskon</span><span>-${escapeHtml(formatCurrency(sale.discount))}</span></div>` : ""}
-  ${sale.tax > 0 ? `<div class="row"><span>Pajak</span><span>${escapeHtml(formatCurrency(sale.tax))}</span></div>` : ""}
+  <div class="row"><span>${sale.discount > 0 ? "Subtotal Awal" : "Subtotal"}</span><span>${escapeHtml(formatCurrency(sale.subtotal))}</span></div>
+  ${effectiveItemDiscountTotal > 0 ? `<div class="row"><span>Total Diskon Item</span><span>-${escapeHtml(formatCurrency(effectiveItemDiscountTotal))}</span></div>` : ""}
+  ${effectiveGlobalDiscount > 0 ? `<div class="row"><span>${escapeHtml(globalDiscLabel)}</span><span>-${escapeHtml(formatCurrency(effectiveGlobalDiscount))}</span></div>` : ""}
+  ${sale.discount > 0 ? `<div class="row bold"><span>Subtotal Stlh Diskon</span><span>${escapeHtml(formatCurrency(subtotalAfterDiscount))}</span></div>` : ""}
+  ${hasPpn ? `<div class="row"><span>${escapeHtml(ppnLabel)}</span><span>${escapeHtml(formatCurrency(sale.tax))}</span></div>` : ""}
   <div class="row total" style="margin-top:4px;"><span>TOTAL</span><span>${escapeHtml(formatCurrency(sale.totalAmount))}</span></div>
 
   <div class="divider"></div>
@@ -158,6 +211,7 @@ export function ReceiptDialog({
     receiptFooter:
       sale.store?.receiptFooter ??
       "Terima kasih telah berbelanja di GANZU BAKERY!",
+    taxEnabled: sale.store?.taxEnabled ?? false,
     taxRate: sale.store?.taxRate ?? 0,
   };
 
@@ -175,6 +229,14 @@ export function ReceiptDialog({
     "Terima kasih telah berbelanja di GANZU BAKERY!";
   const paymentRef = sale.payments[0]?.referenceNumber ?? null;
   const missingStoreContact = !address || !phone;
+  const {
+    effectiveItemDiscountTotal,
+    effectiveGlobalDiscount,
+    globalDiscLabel,
+    subtotalAfterDiscount,
+    hasPpn,
+    ppnLabel,
+  } = resolveReceiptSummary(sale);
 
   function handleStoreSaved(updated: StoreSettingItem) {
     setStoreOverride({
@@ -184,6 +246,7 @@ export function ReceiptDialog({
       phone: updated.phone,
       receiptHeader: updated.receiptHeader,
       receiptFooter: updated.receiptFooter,
+      taxEnabled: updated.taxEnabled,
       taxRate: updated.taxRate,
     });
   }
@@ -308,40 +371,75 @@ export function ReceiptDialog({
             <div className="my-2.5 border-t border-dashed border-neutral-400" />
 
             <div className="space-y-2">
-              {sale.items.map((item) => (
-                <div key={item.id}>
-                  <p className="font-semibold leading-tight">
-                    {item.productName}
-                  </p>
-                  <div className="flex justify-between gap-2 text-neutral-700 tabular-nums">
-                    <span>
-                      {formatNumber(item.quantity)} {item.unit} x{" "}
-                      {formatCurrency(item.unitPrice)}
-                    </span>
-                    <span className="font-medium text-neutral-900">
-                      {formatCurrency(item.subtotal)}
-                    </span>
+              {sale.items.map((item) => {
+                const itemNet =
+                  item.netSubtotal ?? Math.max(0, item.subtotal - item.discount);
+                const itemDiscLabel =
+                  item.discountType === "PERCENTAGE" && item.discountValue > 0
+                    ? `Diskon item (${formatTaxRate(item.discountValue)}%)`
+                    : "Diskon item";
+
+                return (
+                  <div key={item.id}>
+                    <p className="font-semibold leading-tight">
+                      {item.productName}
+                    </p>
+                    <div className="flex justify-between gap-2 text-neutral-700 tabular-nums">
+                      <span>
+                        {formatNumber(item.quantity)} {item.unit} x{" "}
+                        {formatCurrency(item.unitPrice)}
+                      </span>
+                      <span className="font-medium text-neutral-900">
+                        {formatCurrency(item.subtotal)}
+                      </span>
+                    </div>
+                    {item.discount > 0 ? (
+                      <>
+                        <div className="flex justify-between gap-2 text-[9.5px] text-neutral-600 tabular-nums">
+                          <span>{itemDiscLabel}</span>
+                          <span>-{formatCurrency(item.discount)}</span>
+                        </div>
+                        <div className="flex justify-between gap-2 font-semibold text-neutral-900 tabular-nums">
+                          <span>Total item</span>
+                          <span>{formatCurrency(itemNet)}</span>
+                        </div>
+                      </>
+                    ) : null}
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             <div className="my-2.5 border-t border-dashed border-neutral-400" />
 
             <div className="space-y-0.5 tabular-nums">
               <div className="flex justify-between">
-                <span className="text-neutral-600">Subtotal</span>
+                <span className="text-neutral-600">
+                  {sale.discount > 0 ? "Subtotal Awal" : "Subtotal"}
+                </span>
                 <span>{formatCurrency(sale.subtotal)}</span>
               </div>
-              {sale.discount > 0 ? (
+              {effectiveItemDiscountTotal > 0 ? (
                 <div className="flex justify-between">
-                  <span className="text-neutral-600">Diskon</span>
-                  <span>-{formatCurrency(sale.discount)}</span>
+                  <span className="text-neutral-600">Total Diskon Item</span>
+                  <span>-{formatCurrency(effectiveItemDiscountTotal)}</span>
                 </div>
               ) : null}
-              {sale.tax > 0 ? (
+              {effectiveGlobalDiscount > 0 ? (
                 <div className="flex justify-between">
-                  <span className="text-neutral-600">Pajak</span>
+                  <span className="text-neutral-600">{globalDiscLabel}</span>
+                  <span>-{formatCurrency(effectiveGlobalDiscount)}</span>
+                </div>
+              ) : null}
+              {sale.discount > 0 ? (
+                <div className="flex justify-between font-semibold">
+                  <span className="text-neutral-700">Subtotal Stlh Diskon</span>
+                  <span>{formatCurrency(subtotalAfterDiscount)}</span>
+                </div>
+              ) : null}
+              {hasPpn ? (
+                <div className="flex justify-between">
+                  <span className="text-neutral-600">{ppnLabel}</span>
                   <span>{formatCurrency(sale.tax)}</span>
                 </div>
               ) : null}

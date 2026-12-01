@@ -68,6 +68,8 @@ interface AllocatedSaleItem {
   quantity: number;
   unitPrice: number;
   grossLineSubtotal: number;
+  itemDiscount: number;
+  allocatedGlobalDiscount: number;
   allocatedDiscount: number;
   netLineSales: number;
   costPriceSnapshot: number | null;
@@ -88,16 +90,18 @@ function fromCents(cents: number): number {
 }
 
 /**
- * Mengalokasikan diskon tingkat transaksi (Sale.discount) secara proporsional
- * ke setiap item berdasarkan proporsi subtotal item terhadap subtotal transaksi.
- * Item terakhir menerima sisa pembulatan (residual allocation dalam satuan sen)
- * sehingga SUM(netLineSales) === Sale.subtotal - Sale.discount dengan selisih 0.00.
+ * Mengalokasikan diskon per item dan diskon global (`Sale.globalDiscountAmount`)
+ * secara proporsional ke setiap item berdasarkan sisa nilai bersih item setelah
+ * diskon item. Item terakhir menerima sisa pembulatan (residual allocation dalam
+ * satuan sen) sehingga SUM(netLineSales) === Sale.subtotal - Sale.discount.
  */
 function allocateSaleItems(sale: {
   id: string;
   invoiceNumber: string;
   soldAt: Date;
   subtotal: BakeryPrisma.Decimal;
+  itemDiscountTotal: BakeryPrisma.Decimal;
+  globalDiscountAmount: BakeryPrisma.Decimal;
   discount: BakeryPrisma.Decimal;
   paymentMethod: PaymentMethodValue;
   customerName: string | null;
@@ -117,10 +121,21 @@ function allocateSaleItems(sale: {
     };
   }>;
 }): AllocatedSaleItem[] {
-  const saleSubtotalCents = toCents(Number(sale.subtotal));
+  const itemNetCentsList = sale.items.map((item) => {
+    const grossCents = toCents(Number(item.subtotal));
+    const directDiscCents = Math.max(0, toCents(Number(item.discount)));
+    return Math.max(0, grossCents - directDiscCents);
+  });
+  const afterItemTotalCents = itemNetCentsList.reduce((sum, c) => sum + c, 0);
+
+  const hasExplicitBreakdown =
+    Number(sale.itemDiscountTotal) > 0 || Number(sale.globalDiscountAmount) > 0;
+  const rawGlobalDiscountCents = hasExplicitBreakdown
+    ? toCents(Number(sale.globalDiscountAmount))
+    : toCents(Number(sale.discount));
   const orderDiscountCents = Math.min(
-    Math.max(0, toCents(Number(sale.discount))),
-    saleSubtotalCents,
+    Math.max(0, rawGlobalDiscountCents),
+    afterItemTotalCents,
   );
   const jakartaDate = formatJakartaDate(sale.soldAt);
 
@@ -129,14 +144,15 @@ function allocateSaleItems(sale: {
   return sale.items.map((item, idx) => {
     const grossLineCents = toCents(Number(item.subtotal));
     const itemDirectDiscountCents = Math.max(0, toCents(Number(item.discount)));
+    const afterItemLineCents = itemNetCentsList[idx] ?? 0;
 
     let allocatedOrderDiscountCents = 0;
-    if (orderDiscountCents > 0 && saleSubtotalCents > 0) {
+    if (orderDiscountCents > 0 && afterItemTotalCents > 0) {
       if (idx === sale.items.length - 1) {
         allocatedOrderDiscountCents = remainingOrderDiscountCents;
       } else {
         allocatedOrderDiscountCents = Math.round(
-          (orderDiscountCents * grossLineCents) / saleSubtotalCents,
+          (orderDiscountCents * afterItemLineCents) / afterItemTotalCents,
         );
         allocatedOrderDiscountCents = Math.min(
           allocatedOrderDiscountCents,
@@ -174,6 +190,8 @@ function allocateSaleItems(sale: {
       quantity: item.quantity,
       unitPrice: Number(item.unitPrice),
       grossLineSubtotal: fromCents(grossLineCents),
+      itemDiscount: fromCents(itemDirectDiscountCents),
+      allocatedGlobalDiscount: fromCents(allocatedOrderDiscountCents),
       allocatedDiscount: fromCents(totalItemDiscountCents),
       netLineSales,
       costPriceSnapshot: snapshot,
@@ -345,6 +363,8 @@ export async function getBakerySalesReport(
         totalTransactions: 0,
         totalItemsSold: 0,
         grossSales: 0,
+        totalItemDiscount: 0,
+        totalGlobalDiscount: 0,
         totalDiscount: 0,
         netSales: 0,
         totalTax: 0,
@@ -449,6 +469,8 @@ export async function getBakerySalesReport(
 
   // 2. Agregasi periode terpilih (single pass — tanpa N+1)
   let grossSales = 0;
+  let totalItemDiscount = 0;
+  let totalGlobalDiscount = 0;
   let totalDiscount = 0;
   let totalTax = 0;
   let totalRevenue = 0;
@@ -463,8 +485,11 @@ export async function getBakerySalesReport(
       transactions: number;
       itemsSold: number;
       grossSales: number;
+      itemDiscount: number;
+      globalDiscount: number;
       discount: number;
       netSales: number;
+      totalTax: number;
       totalRevenue: number;
       cogsAccumulator: number;
       coveredNetAccumulator: number;
@@ -482,8 +507,11 @@ export async function getBakerySalesReport(
       transactions: 0,
       itemsSold: 0,
       grossSales: 0,
+      itemDiscount: 0,
+      globalDiscount: 0,
       discount: 0,
       netSales: 0,
+      totalTax: 0,
       totalRevenue: 0,
       cogsAccumulator: 0,
       coveredNetAccumulator: 0,
@@ -507,6 +535,8 @@ export async function getBakerySalesReport(
       unit: string;
       quantitySold: number;
       grossSales: number;
+      itemDiscount: number;
+      allocatedGlobalDiscount: number;
       allocatedDiscount: number;
       netSales: number;
       cogsAccumulator: number;
@@ -527,8 +557,16 @@ export async function getBakerySalesReport(
     itemCount: number;
     totalQuantity: number;
     subtotal: number;
+    itemDiscountTotal: number;
+    subtotalAfterItemDiscount: number;
+    globalDiscountType: "NONE" | "PERCENTAGE" | "FIXED";
+    globalDiscountValue: number;
+    globalDiscountAmount: number;
     discount: number;
     netSales: number;
+    taxEnabled: boolean;
+    taxRate: number;
+    tax: number;
     totalAmount: number;
     totalCogs: number | null;
     grossProfit: number | null;
@@ -537,13 +575,26 @@ export async function getBakerySalesReport(
 
   for (const sale of rangeSales) {
     const sSub = Number(sale.subtotal);
+    const sItemDisc = Number(sale.itemDiscountTotal);
+    const hasExplicitDisc =
+      sItemDisc > 0 || Number(sale.globalDiscountAmount) > 0;
+    const sGlobalDisc = hasExplicitDisc
+      ? Number(sale.globalDiscountAmount)
+      : Number(sale.discount);
     const sDisc = Number(sale.discount);
+    const sAfterItem = hasExplicitDisc
+      ? Number(sale.subtotalAfterItemDiscount)
+      : roundMoney(sSub - sItemDisc);
+    const sTaxEnabled = sale.taxEnabled;
+    const sTaxRate = Number(sale.taxRate);
     const sTax = Number(sale.tax);
     const sTotal = Number(sale.totalAmount);
     const sNet = roundMoney(sSub - sDisc);
     const jDate = formatJakartaDate(sale.soldAt);
 
     grossSales = roundMoney(grossSales + sSub);
+    totalItemDiscount = roundMoney(totalItemDiscount + sItemDisc);
+    totalGlobalDiscount = roundMoney(totalGlobalDiscount + sGlobalDisc);
     totalDiscount = roundMoney(totalDiscount + sDisc);
     totalTax = roundMoney(totalTax + sTax);
     totalRevenue = roundMoney(totalRevenue + sTotal);
@@ -571,6 +622,8 @@ export async function getBakerySalesReport(
         unit: item.unit,
         quantitySold: 0,
         grossSales: 0,
+        itemDiscount: 0,
+        allocatedGlobalDiscount: 0,
         allocatedDiscount: 0,
         netSales: 0,
         cogsAccumulator: 0,
@@ -581,6 +634,12 @@ export async function getBakerySalesReport(
       prodEntry.quantitySold += item.quantity;
       prodEntry.grossSales = roundMoney(
         prodEntry.grossSales + item.grossLineSubtotal,
+      );
+      prodEntry.itemDiscount = roundMoney(
+        prodEntry.itemDiscount + item.itemDiscount,
+      );
+      prodEntry.allocatedGlobalDiscount = roundMoney(
+        prodEntry.allocatedGlobalDiscount + item.allocatedGlobalDiscount,
       );
       prodEntry.allocatedDiscount = roundMoney(
         prodEntry.allocatedDiscount + item.allocatedDiscount,
@@ -608,8 +667,13 @@ export async function getBakerySalesReport(
       dayEntry.transactions += 1;
       dayEntry.itemsSold += saleQty;
       dayEntry.grossSales = roundMoney(dayEntry.grossSales + sSub);
+      dayEntry.itemDiscount = roundMoney(dayEntry.itemDiscount + sItemDisc);
+      dayEntry.globalDiscount = roundMoney(
+        dayEntry.globalDiscount + sGlobalDisc,
+      );
       dayEntry.discount = roundMoney(dayEntry.discount + sDisc);
       dayEntry.netSales = roundMoney(dayEntry.netSales + sNet);
+      dayEntry.totalTax = roundMoney(dayEntry.totalTax + sTax);
       dayEntry.totalRevenue = roundMoney(dayEntry.totalRevenue + sTotal);
 
       for (const item of allocated) {
@@ -644,8 +708,22 @@ export async function getBakerySalesReport(
       itemCount: allocated.length,
       totalQuantity: saleQty,
       subtotal: sSub,
+      itemDiscountTotal: sItemDisc,
+      subtotalAfterItemDiscount: sAfterItem,
+      globalDiscountType: hasExplicitDisc
+        ? sale.globalDiscountType
+        : sGlobalDisc > 0
+          ? "FIXED"
+          : "NONE",
+      globalDiscountValue: hasExplicitDisc
+        ? Number(sale.globalDiscountValue)
+        : sGlobalDisc,
+      globalDiscountAmount: sGlobalDisc,
       discount: sDisc,
       netSales: sNet,
+      taxEnabled: sTaxEnabled,
+      taxRate: sTaxRate,
+      tax: sTax,
       totalAmount: sTotal,
       // HPP & laba kotor hanya untuk ADMIN dan hanya bila seluruh item memiliki snapshot.
       totalCogs: isAdmin && saleCompleteSnapshot ? saleCogs : null,
@@ -671,8 +749,11 @@ export async function getBakerySalesReport(
     transactions: day.transactions,
     itemsSold: day.itemsSold,
     grossSales: day.grossSales,
+    itemDiscount: day.itemDiscount,
+    globalDiscount: day.globalDiscount,
     discount: day.discount,
     netSales: day.netSales,
+    totalTax: day.totalTax,
     totalRevenue: day.totalRevenue,
     totalCogs:
       isAdmin && day.hasAnySnapshot ? day.cogsAccumulator : null,
@@ -721,6 +802,8 @@ export async function getBakerySalesReport(
         unit: p.unit,
         quantitySold: p.quantitySold,
         grossSales: p.grossSales,
+        itemDiscount: p.itemDiscount,
+        allocatedGlobalDiscount: p.allocatedGlobalDiscount,
         allocatedDiscount: p.allocatedDiscount,
         netSales: p.netSales,
         totalCogs: isAdmin && p.hasAnySnapshot ? p.cogsAccumulator : null,
@@ -743,6 +826,8 @@ export async function getBakerySalesReport(
       totalTransactions,
       totalItemsSold,
       grossSales,
+      totalItemDiscount,
+      totalGlobalDiscount,
       totalDiscount,
       netSales,
       totalTax,
@@ -780,8 +865,11 @@ export async function buildBakeryReportCsv(
           "Jumlah Transaksi",
           "Item Terjual",
           "Penjualan Kotor (Rp)",
-          "Diskon (Rp)",
+          "Diskon Item (Rp)",
+          "Diskon Global (Rp)",
+          "Total Diskon (Rp)",
           "Penjualan Bersih (Rp)",
+          "Total PPN (Rp)",
           "Total Penerimaan (Rp)",
           "Total HPP (Rp)",
           "Laba Kotor (Rp)",
@@ -792,8 +880,11 @@ export async function buildBakeryReportCsv(
           "Jumlah Transaksi",
           "Item Terjual",
           "Penjualan Kotor (Rp)",
-          "Diskon (Rp)",
+          "Diskon Item (Rp)",
+          "Diskon Global (Rp)",
+          "Total Diskon (Rp)",
           "Penjualan Bersih (Rp)",
+          "Total PPN (Rp)",
           "Total Penerimaan (Rp)",
         ];
 
@@ -804,8 +895,11 @@ export async function buildBakeryReportCsv(
             day.transactions,
             day.itemsSold,
             day.grossSales,
+            day.itemDiscount,
+            day.globalDiscount,
             day.discount,
             day.netSales,
+            day.totalTax,
             day.totalRevenue,
             day.totalCogs ?? "",
             day.grossProfit ?? "",
@@ -820,8 +914,11 @@ export async function buildBakeryReportCsv(
             day.transactions,
             day.itemsSold,
             day.grossSales,
+            day.itemDiscount,
+            day.globalDiscount,
             day.discount,
             day.netSales,
+            day.totalTax,
             day.totalRevenue,
           ],
     );
@@ -858,7 +955,12 @@ export async function buildBakeryReportCsv(
           "Daftar Produk",
           "Total Kuantitas",
           "Subtotal (Rp)",
-          "Diskon (Rp)",
+          "Diskon Item (Rp)",
+          "Diskon Global (Rp)",
+          "Total Diskon (Rp)",
+          "Status PPN",
+          "Tarif PPN (%)",
+          "Nominal PPN (Rp)",
           "Total (Rp)",
           "Metode Pembayaran",
           "HPP (Rp)",
@@ -872,7 +974,12 @@ export async function buildBakeryReportCsv(
           "Daftar Produk",
           "Total Kuantitas",
           "Subtotal (Rp)",
-          "Diskon (Rp)",
+          "Diskon Item (Rp)",
+          "Diskon Global (Rp)",
+          "Total Diskon (Rp)",
+          "Status PPN",
+          "Tarif PPN (%)",
+          "Nominal PPN (Rp)",
           "Total (Rp)",
           "Metode Pembayaran",
         ];
@@ -884,6 +991,17 @@ export async function buildBakeryReportCsv(
         .map((i) => `${i.productName} (${i.quantity} ${i.unit})`)
         .join("; ");
       const net = roundMoney(Number(sale.subtotal) - Number(sale.discount));
+      const itemDiscVal = Number(sale.itemDiscountTotal);
+      const hasExplicitDisc =
+        itemDiscVal > 0 || Number(sale.globalDiscountAmount) > 0;
+      const globalDiscVal = hasExplicitDisc
+        ? Number(sale.globalDiscountAmount)
+        : Number(sale.discount);
+      const totalDiscVal = Number(sale.discount);
+      const taxStatus =
+        sale.taxEnabled || Number(sale.tax) > 0 ? "Aktif" : "Nonaktif";
+      const taxRateVal = Number(sale.taxRate);
+      const taxVal = Number(sale.tax);
       const allHaveSnapshot =
         allocated.length > 0 && allocated.every((i) => i.lineCogs !== null);
       const totalCogs = allHaveSnapshot
@@ -903,7 +1021,12 @@ export async function buildBakeryReportCsv(
             productListText,
             totalQty,
             Number(sale.subtotal),
-            Number(sale.discount),
+            itemDiscVal,
+            globalDiscVal,
+            totalDiscVal,
+            taxStatus,
+            taxRateVal,
+            taxVal,
             Number(sale.totalAmount),
             PAYMENT_METHOD_LABELS[sale.paymentMethod],
             totalCogs ?? "",
@@ -917,7 +1040,12 @@ export async function buildBakeryReportCsv(
             productListText,
             totalQty,
             Number(sale.subtotal),
-            Number(sale.discount),
+            itemDiscVal,
+            globalDiscVal,
+            totalDiscVal,
+            taxStatus,
+            taxRateVal,
+            taxVal,
             Number(sale.totalAmount),
             PAYMENT_METHOD_LABELS[sale.paymentMethod],
           ];
@@ -940,8 +1068,12 @@ export async function buildBakeryReportCsv(
         "Kategori",
         "Kuantitas",
         "Harga Jual (Rp)",
-        "Diskon Alokasi (Rp)",
+        "Diskon Item (Rp)",
+        "Alokasi Diskon Global (Rp)",
+        "Total Diskon (Rp)",
         "Total Bersih (Rp)",
+        "Tarif PPN Transaksi (%)",
+        "PPN Transaksi (Rp)",
         "Metode Pembayaran",
         "Harga Modal Snapshot (Rp)",
         "HPP (Rp)",
@@ -956,14 +1088,20 @@ export async function buildBakeryReportCsv(
         "Kategori",
         "Kuantitas",
         "Harga Jual (Rp)",
-        "Diskon Alokasi (Rp)",
+        "Diskon Item (Rp)",
+        "Alokasi Diskon Global (Rp)",
+        "Total Diskon (Rp)",
         "Total Bersih (Rp)",
+        "Tarif PPN Transaksi (%)",
+        "PPN Transaksi (Rp)",
         "Metode Pembayaran",
       ];
 
   const rows: (string | number | null)[][] = [];
   for (const sale of sales) {
     const allocated = allocateSaleItems(sale);
+    const saleTaxRate = Number(sale.taxRate);
+    const saleTaxAmount = Number(sale.tax);
     for (const item of allocated) {
       rows.push(
         isAdmin
@@ -976,8 +1114,12 @@ export async function buildBakeryReportCsv(
               item.categoryName,
               item.quantity,
               item.unitPrice,
+              item.itemDiscount,
+              item.allocatedGlobalDiscount,
               item.allocatedDiscount,
               item.netLineSales,
+              saleTaxRate,
+              saleTaxAmount,
               PAYMENT_METHOD_LABELS[item.paymentMethod],
               item.costPriceSnapshot ?? "",
               item.lineCogs ?? "",
@@ -992,8 +1134,12 @@ export async function buildBakeryReportCsv(
               item.categoryName,
               item.quantity,
               item.unitPrice,
+              item.itemDiscount,
+              item.allocatedGlobalDiscount,
               item.allocatedDiscount,
               item.netLineSales,
+              saleTaxRate,
+              saleTaxAmount,
               PAYMENT_METHOD_LABELS[item.paymentMethod],
             ],
       );

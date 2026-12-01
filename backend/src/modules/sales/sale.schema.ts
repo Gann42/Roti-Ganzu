@@ -22,6 +22,10 @@ const optionalTrimmed = (max: number, label: string) =>
     .nullable()
     .transform((val) => (val && val.length > 0 ? val : null));
 
+export const discountTypeSchema = z.enum(["NONE", "PERCENTAGE", "FIXED"], {
+  message: "Jenis diskon harus NONE, PERCENTAGE, atau FIXED",
+});
+
 export const createSaleItemSchema = z.object({
   productId: z.string().trim().min(1, "Produk wajib dipilih"),
   quantity: z.coerce
@@ -29,6 +33,26 @@ export const createSaleItemSchema = z.object({
     .int("Jumlah produk harus berupa bilangan bulat")
     .positive("Jumlah produk minimal 1")
     .max(99_999, "Jumlah produk terlalu besar"),
+  // Opsional dari frontend untuk validasi kecocokan snapshot harga/diskon master produk (ditolak bila dimanipulasi).
+  unitPrice: z.coerce
+    .number({ message: "Harga satuan tidak valid" })
+    .finite("Harga satuan tidak valid")
+    .min(0, "Harga satuan tidak boleh negatif")
+    .max(999_999_999, "Harga satuan terlalu besar")
+    .optional(),
+  discountedPrice: z.coerce
+    .number({ message: "Harga setelah diskon tidak valid" })
+    .finite("Harga setelah diskon tidak valid")
+    .min(0, "Harga setelah diskon tidak boleh negatif")
+    .max(999_999_999, "Harga setelah diskon terlalu besar")
+    .optional(),
+  discountType: discountTypeSchema.optional(),
+  discountValue: z.coerce
+    .number({ message: "Nilai diskon item harus berupa angka" })
+    .finite("Nilai diskon item tidak valid")
+    .min(0, "Diskon item tidak boleh negatif")
+    .max(999_999_999, "Diskon item terlalu besar")
+    .optional(),
 });
 
 export const createSaleSchema = z.object({
@@ -49,11 +73,25 @@ export const createSaleSchema = z.object({
     .max(999_999_999, "Nominal pembayaran terlalu besar"),
   paymentConfirmed: z.boolean().default(false),
   referenceNumber: optionalTrimmed(100, "Nomor referensi pembayaran"),
+  globalDiscountType: discountTypeSchema.optional(),
+  globalDiscountValue: z.coerce
+    .number({ message: "Nilai diskon global harus berupa angka" })
+    .finite("Nilai diskon global tidak valid")
+    .min(0, "Diskon global tidak boleh negatif")
+    .max(999_999_999, "Diskon global terlalu besar")
+    .optional(),
   discount: z.coerce
     .number({ message: "Diskon harus berupa angka" })
+    .finite("Diskon tidak valid")
     .min(0, "Diskon tidak boleh negatif")
     .max(999_999_999, "Diskon terlalu besar")
-    .default(0),
+    .optional(),
+  expectedTotal: z.coerce
+    .number({ message: "Total transaksi tidak valid" })
+    .finite("Total transaksi tidak valid")
+    .min(0, "Total transaksi tidak boleh negatif")
+    .max(999_999_999, "Total transaksi terlalu besar")
+    .optional(),
   customerName: optionalTrimmed(100, "Nama pelanggan"),
   notes: optionalTrimmed(500, "Catatan transaksi"),
 });

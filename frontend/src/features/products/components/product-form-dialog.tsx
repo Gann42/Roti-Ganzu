@@ -5,7 +5,9 @@ import {
   Croissant,
   ImagePlus,
   LoaderCircle,
+  Percent,
   Save,
+  Tag,
   Trash2,
   Wheat,
 } from "lucide-react";
@@ -20,6 +22,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { resolveAssetUrl } from "@/lib/api-client";
 import { getApiErrorMessage } from "@/lib/api-error";
 import { formatCurrency } from "@/lib/format";
+import {
+  calculateProductUnitDiscount,
+  type DiscountType,
+} from "@/lib/pricing";
 import type { CategoryItem } from "@/types/category";
 import type {
   ProductItem,
@@ -107,12 +113,26 @@ function ProductFormContent({
   const [imageUrl, setImageUrl] = useState(initial?.imageUrl ?? "");
   const [isActive, setIsActive] = useState(initial ? initial.isActive : true);
 
+  // Pengaturan Diskon Per Produk
+  const [discountEnabled, setDiscountEnabled] = useState(
+    Boolean(initial?.productType !== "RAW_MATERIAL" && initial?.discountEnabled),
+  );
+  const [discountType, setDiscountType] = useState<"PERCENTAGE" | "FIXED">(
+    initial?.discountType === "FIXED" ? "FIXED" : "PERCENTAGE",
+  );
+  const [discountValueInput, setDiscountValueInput] = useState(
+    initial && initial.discountValue > 0 ? String(initial.discountValue) : "",
+  );
+
   const isRawMaterial = productType === "RAW_MATERIAL";
 
   function handleSelectProductType(nextType: ProductType) {
     setProductType(nextType);
     clearError("sellingPrice");
+    clearError("discountValue");
     if (nextType === "RAW_MATERIAL") {
+      setDiscountEnabled(false);
+      setDiscountValueInput("");
       if (sellingPrice.trim() === "") {
         setSellingPrice("0");
       }
@@ -240,8 +260,53 @@ function ProductFormContent({
         "URL gambar harus berupa aset /products/..., hasil unggahan /uploads/products/..., atau URL http(s) yang valid.";
     }
 
+    const parsedDiscountValue =
+      discountValueInput.trim() === "" ? 0 : Number(discountValueInput);
+
+    if (!isRawMaterial && discountEnabled) {
+      if (!Number.isFinite(parsedDiscountValue) || parsedDiscountValue <= 0) {
+        nextErrors.discountValue =
+          "Nilai diskon harus lebih dari 0 saat diskon diaktifkan.";
+      } else if (discountType === "PERCENTAGE" && parsedDiscountValue > 100) {
+        nextErrors.discountValue = "Persentase diskon maksimal 100%.";
+      } else if (
+        discountType === "FIXED" &&
+        Number.isFinite(parsedSelling) &&
+        parsedDiscountValue > parsedSelling
+      ) {
+        nextErrors.discountValue =
+          "Nominal diskon tidak boleh melebihi harga normal.";
+      }
+    } else if (
+      !isRawMaterial &&
+      discountValueInput.trim() !== "" &&
+      (!Number.isFinite(parsedDiscountValue) || parsedDiscountValue < 0)
+    ) {
+      nextErrors.discountValue = "Nilai diskon tidak boleh negatif.";
+    } else if (
+      !isRawMaterial &&
+      discountType === "PERCENTAGE" &&
+      parsedDiscountValue > 100
+    ) {
+      nextErrors.discountValue = "Persentase diskon maksimal 100%.";
+    } else if (
+      !isRawMaterial &&
+      discountType === "FIXED" &&
+      Number.isFinite(parsedSelling) &&
+      parsedDiscountValue > parsedSelling
+    ) {
+      nextErrors.discountValue =
+        "Nominal diskon tidak boleh melebihi harga normal.";
+    }
+
     setFieldErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
+
+    const payloadDiscountType: DiscountType = isRawMaterial
+      ? "NONE"
+      : discountEnabled || parsedDiscountValue > 0
+        ? discountType
+        : "NONE";
 
     await onSubmit({
       name: trimmedName,
@@ -254,6 +319,13 @@ function ProductFormContent({
       unit: trimmedUnit,
       costPrice: parsedCost,
       sellingPrice: parsedSelling,
+      discountEnabled: isRawMaterial ? false : discountEnabled,
+      discountType: payloadDiscountType,
+      discountValue: isRawMaterial
+        ? 0
+        : Number.isFinite(parsedDiscountValue)
+          ? parsedDiscountValue
+          : 0,
       stock: parsedStock,
       minStock: parsedMinStock,
       imageUrl: trimmedImage || null,
@@ -263,15 +335,36 @@ function ProductFormContent({
 
   const numericCost = Number(costPrice);
   const numericSell = Number(sellingPrice);
+  const numericDiscVal =
+    discountValueInput.trim() === "" ? 0 : Number(discountValueInput);
+  const safeSellForDiscount =
+    Number.isFinite(numericSell) && numericSell > 0 ? numericSell : 0;
+  const safeDiscVal =
+    Number.isFinite(numericDiscVal) && numericDiscVal > 0
+      ? discountType === "PERCENTAGE"
+        ? Math.min(100, numericDiscVal)
+        : Math.min(safeSellForDiscount, numericDiscVal)
+      : 0;
+  const productDiscountPreview = calculateProductUnitDiscount({
+    sellingPrice: safeSellForDiscount,
+    discountEnabled: !isRawMaterial && discountEnabled,
+    discountType,
+    discountValue: safeDiscVal,
+    productType,
+  });
+
   const hasMarginPreview =
     !isRawMaterial &&
     Number.isFinite(numericCost) &&
     Number.isFinite(numericSell) &&
     numericSell > 0;
-  const marginAmount = hasMarginPreview ? numericSell - numericCost : 0;
+  const marginBasePrice = productDiscountPreview.discountEnabled
+    ? productDiscountPreview.discountedPrice
+    : numericSell;
+  const marginAmount = hasMarginPreview ? marginBasePrice - numericCost : 0;
   const marginPercent =
-    hasMarginPreview && numericSell > 0
-      ? Math.round((marginAmount / numericSell) * 100)
+    hasMarginPreview && marginBasePrice > 0
+      ? Math.round((marginAmount / marginBasePrice) * 100)
       : 0;
 
   const previewSrc = resolveAssetUrl(imageUrl);
@@ -680,6 +773,148 @@ function ProductFormContent({
             </span>
           </div>
         ) : null}
+
+        {/* Pengaturan Diskon Per Produk */}
+        <div className="space-y-3 rounded-xl border border-border bg-muted/25 p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-sm font-semibold text-foreground">
+                Pengaturan Diskon
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                {isRawMaterial
+                  ? "Bahan baku (RAW_MATERIAL) tidak dapat memiliki diskon penjualan POS."
+                  : "Jika aktif, harga setelah diskon otomatis diterapkan saat produk dipilih di POS Kasir."}
+              </p>
+            </div>
+
+            <button
+              id="product-discount-toggle"
+              type="button"
+              role="switch"
+              aria-checked={!isRawMaterial && discountEnabled}
+              disabled={submitting || isRawMaterial}
+              onClick={() => {
+                setDiscountEnabled((prev) => !prev);
+                clearError("discountValue");
+              }}
+              className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                !isRawMaterial && discountEnabled
+                  ? "border-emerald-600 bg-emerald-600 text-white"
+                  : "border-border bg-card text-muted-foreground hover:bg-secondary/60"
+              }`}
+            >
+              <span>{!isRawMaterial && discountEnabled ? "ON · Aktif" : "OFF · Nonaktif"}</span>
+            </button>
+          </div>
+
+          {!isRawMaterial ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label className="text-xs text-muted-foreground">
+                  Jenis Diskon
+                </Label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    id="product-discount-type-percentage"
+                    type="button"
+                    disabled={submitting || !discountEnabled}
+                    onClick={() => {
+                      setDiscountType("PERCENTAGE");
+                      clearError("discountValue");
+                    }}
+                    className={`flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                      discountType === "PERCENTAGE"
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-card text-foreground hover:bg-secondary/60"
+                    }`}
+                  >
+                    <Percent className="size-3.5" aria-hidden="true" />
+                    Persentase (%)
+                  </button>
+                  <button
+                    id="product-discount-type-fixed"
+                    type="button"
+                    disabled={submitting || !discountEnabled}
+                    onClick={() => {
+                      setDiscountType("FIXED");
+                      clearError("discountValue");
+                    }}
+                    className={`flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                      discountType === "FIXED"
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-card text-foreground hover:bg-secondary/60"
+                    }`}
+                  >
+                    <Tag className="size-3.5" aria-hidden="true" />
+                    Nominal (Rp)
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="product-discount-value" className="text-xs text-muted-foreground">
+                  {discountType === "PERCENTAGE"
+                    ? "Nilai Diskon (%)"
+                    : "Nilai Diskon (Rp)"}
+                </Label>
+                <div className="relative">
+                  <Input
+                    id="product-discount-value"
+                    type="number"
+                    inputMode={discountType === "PERCENTAGE" ? "decimal" : "numeric"}
+                    min={0}
+                    max={discountType === "PERCENTAGE" ? 100 : safeSellForDiscount || undefined}
+                    step={discountType === "PERCENTAGE" ? "0.01" : "100"}
+                    value={discountValueInput}
+                    onChange={(e) => {
+                      setDiscountValueInput(e.target.value);
+                      clearError("discountValue");
+                    }}
+                    placeholder={discountType === "PERCENTAGE" ? "Contoh: 10" : "Contoh: 2000"}
+                    disabled={submitting || !discountEnabled}
+                    aria-invalid={Boolean(fieldErrors.discountValue)}
+                    className="pr-10 tabular-nums"
+                  />
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-medium text-muted-foreground">
+                    {discountType === "PERCENTAGE" ? "%" : "Rp"}
+                  </span>
+                </div>
+                {fieldErrors.discountValue ? (
+                  <p className="text-xs text-destructive">
+                    {fieldErrors.discountValue}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="sm:col-span-2 grid grid-cols-3 gap-2 rounded-lg border border-border/80 bg-card p-3 text-xs tabular-nums">
+                <div>
+                  <p className="text-[11px] text-muted-foreground">Harga Normal</p>
+                  <p className="mt-0.5 font-semibold text-foreground">
+                    {formatCurrency(safeSellForDiscount)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-muted-foreground">Potongan Diskon</p>
+                  <p className="mt-0.5 font-semibold text-success">
+                    -{formatCurrency(productDiscountPreview.unitDiscountAmount)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Harga Setelah Diskon
+                  </p>
+                  <p
+                    id="product-discounted-price-preview"
+                    className="mt-0.5 font-bold text-primary"
+                  >
+                    {formatCurrency(productDiscountPreview.discountedPrice)}
+                  </p>
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </div>
 
         {/* Stok & Ketersediaan */}
         <div className="grid gap-3.5 sm:grid-cols-3">

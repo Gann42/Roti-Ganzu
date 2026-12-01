@@ -17,6 +17,7 @@ import {
   LogOut,
   Menu,
   Receipt,
+  Settings,
   ShoppingBag,
   Tags,
   Truck,
@@ -103,6 +104,11 @@ const managementNavigation: NavigationItem[] = [
     icon: Users,
     adminOnly: true,
   },
+  {
+    label: "Pengaturan Toko",
+    href: "/dashboard/settings",
+    icon: Settings,
+  },
 ];
 
 const analysisNavigation: NavigationItem[] = [
@@ -155,6 +161,7 @@ const pageMeta: Record<string, { title: string; group: string }> = {
   "/dashboard/purchases": { title: "Pembelian", group: "Manajemen" },
   "/dashboard/suppliers": { title: "Supplier", group: "Manajemen" },
   "/dashboard/users": { title: "Manajemen Pengguna", group: "Manajemen" },
+  "/dashboard/settings": { title: "Pengaturan Toko", group: "Manajemen" },
   "/dashboard/reports": { title: "Laporan Penjualan", group: "Analisis" },
   "/dashboard/activity-logs": { title: "Log Aktivitas", group: "Analisis" },
 };

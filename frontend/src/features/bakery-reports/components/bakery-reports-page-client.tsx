@@ -18,7 +18,6 @@ import {
   Receipt,
   RefreshCw,
   ShoppingBag,
-  TrendingUp,
 } from "lucide-react";
 
 import { EmptyState } from "@/components/shared/empty-state";
@@ -46,6 +45,7 @@ import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/features/auth";
 import { getApiErrorMessage } from "@/lib/api-error";
 import { formatCurrency, formatDateTime, formatNumber } from "@/lib/format";
+import { formatTaxRate } from "@/lib/ppn";
 import { cn } from "@/lib/utils";
 import type {
   BakerySalesReportData,
@@ -111,6 +111,7 @@ export function BakeryReportsPageClient() {
   const [report, setReport] = useState<BakerySalesReportData | null>(null);
   const [costingReport, setCostingReport] =
     useState<ProductionCostingReportData | null>(null);
+  const [costingError, setCostingError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [exportingType, setExportingType] = useState<ReportExportType | null>(
@@ -132,19 +133,27 @@ export function BakeryReportsPageClient() {
           endDate: preset === "custom" ? appliedCustom.endDate : undefined,
         };
 
+        let nextCostingError: string | null = null;
         const [result, costing] = await Promise.all([
           fetchBakerySalesReport({
             ...rangeParams,
             paymentMethod,
           }),
           isAdmin
-            ? fetchBakeryProductionCosting(rangeParams).catch(() => null)
+            ? fetchBakeryProductionCosting(rangeParams).catch((err) => {
+                nextCostingError = getApiErrorMessage(
+                  err,
+                  "Gagal memuat laporan biaya produksi.",
+                );
+                return null;
+              })
             : Promise.resolve(null),
         ]);
 
         if (!active) return;
         setReport(result);
         setCostingReport(costing);
+        setCostingError(nextCostingError);
         setError(null);
       } catch (err) {
         if (!active) return;
@@ -463,13 +472,27 @@ export function BakeryReportsPageClient() {
           </section>
 
           {/* KPI periode terpilih */}
-          <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
             <StatCard
               label="Total Omzet"
               value={formatCurrency(report.summary.totalRevenue)}
-              hint="Penjualan bersih periode terpilih"
+              hint="Total penerimaan periode terpilih"
               icon={CircleDollarSign}
               tone="brand"
+            />
+            <StatCard
+              label="Total Diskon"
+              value={formatCurrency(report.summary.totalDiscount)}
+              hint={`Item ${formatCurrency(report.summary.totalItemDiscount ?? 0)} · Global ${formatCurrency(report.summary.totalGlobalDiscount ?? 0)}`}
+              icon={Percent}
+              tone="warning"
+            />
+            <StatCard
+              label="Total PPN Terkumpul"
+              value={formatCurrency(report.summary.totalTax)}
+              hint="Akumulasi PPN snapshot transaksi"
+              icon={Percent}
+              tone="neutral"
             />
             <StatCard
               label="Jumlah Transaksi"
@@ -479,16 +502,9 @@ export function BakeryReportsPageClient() {
               tone="success"
             />
             <StatCard
-              label="Rata-rata Transaksi"
-              value={formatCurrency(report.summary.averageOrderValue)}
-              hint="Nilai belanja per transaksi"
-              icon={TrendingUp}
-              tone="neutral"
-            />
-            <StatCard
               label="Item Terjual"
               value={formatNumber(report.summary.totalItemsSold)}
-              hint="Total kuantitas produk terjual"
+              hint={`Rata-rata ${formatCurrency(report.summary.averageOrderValue)}`}
               icon={ShoppingBag}
               tone="neutral"
             />
@@ -601,6 +617,16 @@ export function BakeryReportsPageClient() {
                 <span>{gp.methodology}</span>
               </div>
             </SectionCard>
+          ) : null}
+
+          {isAdmin && costingError ? (
+            <Alert variant="destructive">
+              <AlertTriangle aria-hidden="true" />
+              <AlertTitle>Gagal Memuat Laporan Biaya Produksi</AlertTitle>
+              <AlertDescription className="text-xs">
+                {costingError}
+              </AlertDescription>
+            </Alert>
           ) : null}
 
           {isAdmin ? <ProductionCostingSection data={costingReport} /> : null}
@@ -780,6 +806,8 @@ export function BakeryReportsPageClient() {
                       <TableHead>Waktu</TableHead>
                       <TableHead>Kasir</TableHead>
                       <TableHead>Metode</TableHead>
+                      <TableHead className="text-right">Diskon</TableHead>
+                      <TableHead className="text-right">PPN</TableHead>
                       <TableHead className="text-right">Total</TableHead>
                       {isAdmin ? (
                         <TableHead className="pr-5 text-right">
@@ -789,34 +817,64 @@ export function BakeryReportsPageClient() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {report.transactions.slice(0, 25).map((tx) => (
-                      <TableRow key={tx.id}>
-                        <TableCell className="pl-5 font-mono text-xs font-semibold">
-                          {tx.invoiceNumber}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-xs text-muted-foreground tabular-nums">
-                          {formatDateTime(tx.soldAt)}
-                        </TableCell>
-                        <TableCell className="text-xs">
-                          {tx.cashierName}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="outline">
-                            {methodVisuals[tx.paymentMethod].label}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-right font-semibold tabular-nums">
-                          {formatCurrency(tx.totalAmount)}
-                        </TableCell>
-                        {isAdmin ? (
-                          <TableCell className="pr-5 text-right text-xs font-medium text-success tabular-nums">
-                            {tx.grossProfit !== null
-                              ? formatCurrency(tx.grossProfit)
-                              : "Historis"}
+                    {report.transactions.slice(0, 25).map((tx) => {
+                      const hasPpn = Boolean(tx.taxEnabled || tx.tax > 0);
+                      return (
+                        <TableRow key={tx.id}>
+                          <TableCell className="pl-5 font-mono text-xs font-semibold">
+                            {tx.invoiceNumber}
                           </TableCell>
-                        ) : null}
-                      </TableRow>
-                    ))}
+                          <TableCell className="whitespace-nowrap text-xs text-muted-foreground tabular-nums">
+                            {formatDateTime(tx.soldAt)}
+                          </TableCell>
+                          <TableCell className="text-xs">
+                            {tx.cashierName}
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant="outline">
+                              {methodVisuals[tx.paymentMethod].label}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-right text-xs tabular-nums">
+                            {tx.discount > 0 ? (
+                              <div className="flex flex-col items-end">
+                                <span className="font-medium text-foreground">
+                                  -{formatCurrency(tx.discount)}
+                                </span>
+                                <span className="text-[10.5px] text-muted-foreground">
+                                  Item {formatCurrency(tx.itemDiscountTotal ?? 0)} · Global{" "}
+                                  {formatCurrency(tx.globalDiscountAmount ?? 0)}
+                                </span>
+                              </div>
+                            ) : (
+                              <span className="text-muted-foreground">—</span>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right text-xs tabular-nums">
+                            {hasPpn ? (
+                              <span>
+                                {formatCurrency(tx.tax)}{" "}
+                                <span className="text-muted-foreground">
+                                  ({formatTaxRate(tx.taxRate)}%)
+                                </span>
+                              </span>
+                            ) : (
+                              <span className="text-muted-foreground">—</span>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right font-semibold tabular-nums">
+                            {formatCurrency(tx.totalAmount)}
+                          </TableCell>
+                          {isAdmin ? (
+                            <TableCell className="pr-5 text-right text-xs font-medium text-success tabular-nums">
+                              {tx.grossProfit !== null
+                                ? formatCurrency(tx.grossProfit)
+                                : "Historis"}
+                            </TableCell>
+                          ) : null}
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </div>

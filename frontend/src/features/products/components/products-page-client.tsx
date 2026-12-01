@@ -666,7 +666,9 @@ export function ProductsPageClient() {
                 <TableRow>
                   <TableHead className="pl-5">Produk &amp; SKU</TableHead>
                   <TableHead>Tipe &amp; Kategori</TableHead>
-                  <TableHead className="text-right">Harga Jual</TableHead>
+                  <TableHead className="text-right">Harga Normal</TableHead>
+                  <TableHead>Pengaturan Diskon</TableHead>
+                  <TableHead className="text-right">Harga Setelah Diskon</TableHead>
                   {isAdmin ? (
                     <TableHead className="text-right">Modal</TableHead>
                   ) : null}
@@ -721,11 +723,58 @@ export function ProductsPageClient() {
                         ) : null}
                       </div>
                     </TableCell>
-                    <TableCell className="text-right font-semibold tabular-nums">
+                    <TableCell className="text-right font-medium tabular-nums">
                       {item.productType === "RAW_MATERIAL" &&
                       item.sellingPrice === 0 ? (
                         <span className="text-xs font-normal text-muted-foreground">
                           Tidak dijual di POS
+                        </span>
+                      ) : item.discountEnabled && item.discountAmount > 0 ? (
+                        <span className="text-muted-foreground line-through">
+                          {formatCurrency(item.sellingPrice)}
+                        </span>
+                      ) : (
+                        formatCurrency(item.sellingPrice)
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {item.productType === "RAW_MATERIAL" ? (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      ) : item.discountEnabled && item.discountAmount > 0 ? (
+                        <div className="space-y-0.5">
+                          <Badge variant="success" className="text-[11px]">
+                            Diskon Aktif
+                          </Badge>
+                          <p className="text-[11px] text-muted-foreground tabular-nums">
+                            {item.discountType === "PERCENTAGE"
+                              ? `Persentase · ${item.discountValue}%`
+                              : `Nominal · ${formatCurrency(item.discountValue)}`}
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="space-y-0.5">
+                          <Badge variant="muted" className="text-[11px]">
+                            Diskon Nonaktif
+                          </Badge>
+                          <p className="text-[11px] text-muted-foreground tabular-nums">
+                            {item.discountType !== "NONE" && item.discountValue > 0
+                              ? item.discountType === "PERCENTAGE"
+                                ? `Persentase · ${item.discountValue}%`
+                                : `Nominal · ${formatCurrency(item.discountValue)}`
+                              : "—"}
+                          </p>
+                        </div>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right font-semibold tabular-nums">
+                      {item.productType === "RAW_MATERIAL" &&
+                      item.sellingPrice === 0 ? (
+                        <span className="text-xs font-normal text-muted-foreground">
+                          —
+                        </span>
+                      ) : item.discountEnabled && item.discountAmount > 0 ? (
+                        <span className="text-success">
+                          {formatCurrency(item.discountedPrice)}
                         </span>
                       ) : (
                         formatCurrency(item.sellingPrice)
@@ -864,9 +913,30 @@ export function ProductsPageClient() {
                         <span className="text-muted-foreground">
                           Tidak dijual di POS
                         </span>
+                      ) : item.discountEnabled && item.discountAmount > 0 ? (
+                        <span className="inline-flex flex-wrap items-center gap-1.5 tabular-nums">
+                          <span className="text-muted-foreground line-through">
+                            {formatCurrency(item.sellingPrice)}
+                          </span>
+                          <span className="font-semibold text-success">
+                            {formatCurrency(item.discountedPrice)}
+                          </span>
+                          <Badge variant="success" className="text-[10px]">
+                            Diskon Aktif (
+                            {item.discountType === "PERCENTAGE"
+                              ? `${item.discountValue}%`
+                              : formatCurrency(item.discountValue)}
+                            )
+                          </Badge>
+                        </span>
                       ) : (
-                        <span className="font-semibold text-foreground tabular-nums">
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-foreground tabular-nums">
                           {formatCurrency(item.sellingPrice)}
+                          {item.productType !== "RAW_MATERIAL" ? (
+                            <Badge variant="muted" className="text-[10px]">
+                              Diskon Nonaktif
+                            </Badge>
+                          ) : null}
                         </span>
                       )}
                       {isAdmin ? (

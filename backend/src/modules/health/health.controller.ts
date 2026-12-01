@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { getActiveBakeryDbTarget } from "../../lib/bakery-prisma.js";
 import { sendSuccess } from "../../utils/api-response.js";
 import { asyncHandler } from "../../utils/async-handler.js";
 import { getApiStatus, getDatabaseStatus } from "./health.service.js";
@@ -23,7 +24,12 @@ export const databaseHealthCheck = asyncHandler(
       res.status(503).json({
         success: false,
         message: "Database tidak dapat diakses",
-        data: { status: "down", timestamp: new Date().toISOString() },
+        data: {
+          status: "down",
+          databaseMode: "ganzu-bakery",
+          bakeryDbTarget: getActiveBakeryDbTarget(),
+          timestamp: new Date().toISOString(),
+        },
       });
     }
   },

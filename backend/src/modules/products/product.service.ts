@@ -6,6 +6,10 @@ import {
 } from "../../lib/bakery-prisma.js";
 import type { UserRole } from "../../types/auth.js";
 import { ApiError } from "../../utils/api-error.js";
+import {
+  calculateProductUnitDiscount,
+  type DiscountTypeValue,
+} from "../../utils/pricing.js";
 import type {
   CreateProductInput,
   ListProductsQuery,
@@ -36,6 +40,11 @@ export interface ProductDTO {
   unit: string;
   costPrice: number | null;
   sellingPrice: number;
+  discountEnabled: boolean;
+  discountType: DiscountTypeValue;
+  discountValue: number;
+  discountAmount: number;
+  discountedPrice: number;
   stock: number;
   minStock: number;
   isLowStock: boolean;
@@ -71,6 +80,16 @@ function mapProduct(
   row: ProductWithRelations,
   viewerRole: UserRole,
 ): ProductDTO {
+  const sellingPrice = Number(row.sellingPrice);
+  const rawDiscountValue = Number(row.discountValue);
+  const computedDiscount = calculateProductUnitDiscount({
+    sellingPrice,
+    discountEnabled: row.discountEnabled,
+    discountType: row.discountType,
+    discountValue: rawDiscountValue,
+    productType: row.productType,
+  });
+
   return {
     id: row.id,
     sku: row.sku,
@@ -85,7 +104,12 @@ function mapProduct(
     unit: row.unit,
     // Harga pokok/modal hanya ditampilkan ke ADMIN untuk menjaga kerahasiaan margin.
     costPrice: viewerRole === "ADMIN" ? Number(row.costPrice) : null,
-    sellingPrice: Number(row.sellingPrice),
+    sellingPrice,
+    discountEnabled: row.productType === "RAW_MATERIAL" ? false : row.discountEnabled,
+    discountType: row.productType === "RAW_MATERIAL" ? "NONE" : row.discountType,
+    discountValue: row.productType === "RAW_MATERIAL" ? 0 : rawDiscountValue,
+    discountAmount: computedDiscount.unitDiscountAmount,
+    discountedPrice: computedDiscount.discountedPrice,
     stock: row.stock,
     minStock: row.minStock,
     isLowStock: row.stock > 0 && row.stock <= row.minStock,
@@ -261,6 +285,50 @@ export async function getProductById(
   return mapProduct(product, viewerRole);
 }
 
+function normalizeProductDiscountFields(input: {
+  productType: ProductTypeValue;
+  sellingPrice: number;
+  discountEnabled: boolean;
+  discountType: DiscountTypeValue;
+  discountValue: number;
+}) {
+  if (input.productType === "RAW_MATERIAL") {
+    return {
+      discountEnabled: false,
+      discountType: "NONE" as const,
+      discountValue: 0,
+    };
+  }
+
+  return {
+    discountEnabled: Boolean(input.discountEnabled),
+    discountType: input.discountType,
+    discountValue: input.discountType === "NONE" ? 0 : input.discountValue,
+  };
+}
+
+function formatDiscountLogSummary(params: {
+  discountEnabled: boolean;
+  discountType: DiscountTypeValue;
+  discountValue: number;
+  sellingPrice: number;
+}): string {
+  const calc = calculateProductUnitDiscount({
+    sellingPrice: params.sellingPrice,
+    discountEnabled: params.discountEnabled,
+    discountType: params.discountType,
+    discountValue: params.discountValue,
+  });
+  if (!calc.discountEnabled || calc.unitDiscountAmount <= 0) {
+    return `OFF (Harga jual Rp ${params.sellingPrice.toLocaleString("id-ID")})`;
+  }
+  const valueLabel =
+    calc.discountType === "PERCENTAGE"
+      ? `${calc.discountValue}%`
+      : `Rp ${calc.discountValue.toLocaleString("id-ID")}`;
+  return `ON (${calc.discountType} ${valueLabel}, Harga normal Rp ${params.sellingPrice.toLocaleString("id-ID")} -> Rp ${calc.discountedPrice.toLocaleString("id-ID")})`;
+}
+
 export async function createProduct(
   input: CreateProductInput,
   actorId: string,
@@ -308,6 +376,8 @@ export async function createProduct(
     throw ApiError.badRequest("Supplier yang dipilih tidak ditemukan.");
   }
 
+  const normalizedDiscount = normalizeProductDiscountFields(input);
+
   const created = await db.$transaction(async (tx) => {
     const product = await tx.product.create({
       data: {
@@ -321,6 +391,9 @@ export async function createProduct(
         unit: input.unit,
         costPrice: input.costPrice,
         sellingPrice: input.sellingPrice,
+        discountEnabled: normalizedDiscount.discountEnabled,
+        discountType: normalizedDiscount.discountType,
+        discountValue: normalizedDiscount.discountValue,
         stock: input.stock,
         minStock: input.minStock,
         imageUrl: input.imageUrl,
@@ -357,6 +430,24 @@ export async function createProduct(
       },
     });
 
+    if (
+      normalizedDiscount.discountEnabled &&
+      normalizedDiscount.discountValue > 0
+    ) {
+      await tx.activityLog.create({
+        data: {
+          userId: actorId,
+          action: "UPDATE_PRODUCT_DISCOUNT",
+          entity: "product",
+          entityId: product.id,
+          description: `Mengatur diskon produk "${product.name}": ${formatDiscountLogSummary({
+            ...normalizedDiscount,
+            sellingPrice: input.sellingPrice,
+          })}`,
+        },
+      });
+    }
+
     return product;
   });
 
@@ -377,6 +468,10 @@ export async function updateProduct(
       name: true,
       sku: true,
       productType: true,
+      sellingPrice: true,
+      discountEnabled: true,
+      discountType: true,
+      discountValue: true,
       stock: true,
       supplierId: true,
       recipe: { select: { id: true, code: true } },
@@ -455,6 +550,12 @@ export async function updateProduct(
     throw ApiError.badRequest("Supplier yang dipilih tidak ditemukan.");
   }
 
+  const normalizedDiscount = normalizeProductDiscountFields(input);
+  const discountChanged =
+    existing.discountEnabled !== normalizedDiscount.discountEnabled ||
+    existing.discountType !== normalizedDiscount.discountType ||
+    Number(existing.discountValue) !== normalizedDiscount.discountValue;
+
   const updated = await db.$transaction(async (tx) => {
     const product = await tx.product.update({
       where: { id },
@@ -469,6 +570,9 @@ export async function updateProduct(
         unit: input.unit,
         costPrice: input.costPrice,
         sellingPrice: input.sellingPrice,
+        discountEnabled: normalizedDiscount.discountEnabled,
+        discountType: normalizedDiscount.discountType,
+        discountValue: normalizedDiscount.discountValue,
         stock: input.stock,
         minStock: input.minStock,
         imageUrl: input.imageUrl,
@@ -504,6 +608,29 @@ export async function updateProduct(
         description: `Memperbarui produk "${product.name}" (SKU: ${product.sku})`,
       },
     });
+
+    if (discountChanged) {
+      const beforeSummary = formatDiscountLogSummary({
+        discountEnabled: existing.discountEnabled,
+        discountType: existing.discountType,
+        discountValue: Number(existing.discountValue),
+        sellingPrice: Number(existing.sellingPrice),
+      });
+      const afterSummary = formatDiscountLogSummary({
+        ...normalizedDiscount,
+        sellingPrice: input.sellingPrice,
+      });
+
+      await tx.activityLog.create({
+        data: {
+          userId: actorId,
+          action: "UPDATE_PRODUCT_DISCOUNT",
+          entity: "product",
+          entityId: product.id,
+          description: `Mengubah pengaturan diskon produk "${product.name}" (${product.sku}): ${beforeSummary} -> ${afterSummary}`,
+        },
+      });
+    }
 
     return product;
   });

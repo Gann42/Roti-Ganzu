@@ -1,8 +1,4 @@
-import {
-  getBakeryPrisma,
-  isBakeryDatabaseConfigured,
-  requireBakeryPrisma,
-} from "../../lib/bakery-prisma.js";
+import { requireBakeryPrisma } from "../../lib/bakery-prisma.js";
 import type { UpdateStoreSettingInput } from "./store-setting.schema.js";
 
 const STORE_SETTING_ID = "ganzu-bakery-main";
@@ -15,7 +11,10 @@ export interface StoreSettingDTO {
   phone: string | null;
   receiptHeader: string | null;
   receiptFooter: string | null;
+  taxEnabled: boolean;
   taxRate: number;
+  cashierMaxDiscountPercent: number;
+  cashierMaxDiscountAmount: number;
   updatedAt: Date | null;
 }
 
@@ -27,16 +26,15 @@ const defaultStoreSetting: StoreSettingDTO = {
   phone: null,
   receiptHeader: "GANZU BAKERY — Freshly Baked Everyday",
   receiptFooter: "Terima kasih telah berbelanja di GANZU BAKERY!",
-  taxRate: 0,
+  taxEnabled: false,
+  taxRate: 11,
+  cashierMaxDiscountPercent: 20,
+  cashierMaxDiscountAmount: 50_000,
   updatedAt: null,
 };
 
 export async function getStoreSetting(): Promise<StoreSettingDTO> {
-  if (!isBakeryDatabaseConfigured()) {
-    return defaultStoreSetting;
-  }
-
-  const db = getBakeryPrisma();
+  const db = requireBakeryPrisma("pengaturan toko");
   const row = await db.storeSetting.findUnique({
     where: { id: STORE_SETTING_ID },
   });
@@ -53,7 +51,10 @@ export async function getStoreSetting(): Promise<StoreSettingDTO> {
     phone: row.phone,
     receiptHeader: row.receiptHeader,
     receiptFooter: row.receiptFooter,
+    taxEnabled: row.taxEnabled,
     taxRate: Number(row.taxRate),
+    cashierMaxDiscountPercent: Number(row.cashierMaxDiscountPercent),
+    cashierMaxDiscountAmount: Number(row.cashierMaxDiscountAmount),
     updatedAt: row.updatedAt,
   };
 }
@@ -65,27 +66,126 @@ export async function updateStoreSetting(
   const db = requireBakeryPrisma("pengaturan identitas toko");
 
   const updated = await db.$transaction(async (tx) => {
+    const existing = await tx.storeSetting.findUnique({
+      where: { id: STORE_SETTING_ID },
+    });
+
+    const nextStoreName =
+      input.storeName ?? existing?.storeName ?? defaultStoreSetting.storeName;
+    const nextTagline =
+      input.tagline !== undefined
+        ? input.tagline
+        : (existing?.tagline ?? defaultStoreSetting.tagline);
+    const nextAddress =
+      input.address !== undefined
+        ? input.address
+        : (existing?.address ?? defaultStoreSetting.address);
+    const nextPhone =
+      input.phone !== undefined
+        ? input.phone
+        : (existing?.phone ?? defaultStoreSetting.phone);
+    const nextReceiptHeader =
+      input.receiptHeader !== undefined
+        ? input.receiptHeader
+        : (existing?.receiptHeader ?? defaultStoreSetting.receiptHeader);
+    const nextReceiptFooter =
+      input.receiptFooter !== undefined
+        ? input.receiptFooter
+        : (existing?.receiptFooter ?? defaultStoreSetting.receiptFooter);
+    const nextTaxEnabled =
+      input.taxEnabled !== undefined
+        ? input.taxEnabled
+        : (existing?.taxEnabled ?? defaultStoreSetting.taxEnabled);
+    const nextTaxRate =
+      input.taxRate !== undefined
+        ? input.taxRate
+        : existing
+          ? Number(existing.taxRate)
+          : defaultStoreSetting.taxRate;
+    const nextCashierMaxDiscountPercent =
+      input.cashierMaxDiscountPercent !== undefined
+        ? input.cashierMaxDiscountPercent
+        : existing
+          ? Number(existing.cashierMaxDiscountPercent)
+          : defaultStoreSetting.cashierMaxDiscountPercent;
+    const nextCashierMaxDiscountAmount =
+      input.cashierMaxDiscountAmount !== undefined
+        ? input.cashierMaxDiscountAmount
+        : existing
+          ? Number(existing.cashierMaxDiscountAmount)
+          : defaultStoreSetting.cashierMaxDiscountAmount;
+
     const setting = await tx.storeSetting.upsert({
       where: { id: STORE_SETTING_ID },
       update: {
-        storeName: input.storeName,
-        tagline: input.tagline,
-        address: input.address,
-        phone: input.phone,
-        receiptHeader: input.receiptHeader,
-        receiptFooter: input.receiptFooter,
+        storeName: nextStoreName,
+        tagline: nextTagline,
+        address: nextAddress,
+        phone: nextPhone,
+        receiptHeader: nextReceiptHeader,
+        receiptFooter: nextReceiptFooter,
+        taxEnabled: nextTaxEnabled,
+        taxRate: nextTaxRate,
+        cashierMaxDiscountPercent: nextCashierMaxDiscountPercent,
+        cashierMaxDiscountAmount: nextCashierMaxDiscountAmount,
       },
       create: {
         id: STORE_SETTING_ID,
-        storeName: input.storeName,
-        tagline: input.tagline,
-        address: input.address,
-        phone: input.phone,
-        receiptHeader: input.receiptHeader,
-        receiptFooter: input.receiptFooter,
-        taxRate: 0,
+        storeName: nextStoreName,
+        tagline: nextTagline,
+        address: nextAddress,
+        phone: nextPhone,
+        receiptHeader: nextReceiptHeader,
+        receiptFooter: nextReceiptFooter,
+        taxEnabled: nextTaxEnabled,
+        taxRate: nextTaxRate,
+        cashierMaxDiscountPercent: nextCashierMaxDiscountPercent,
+        cashierMaxDiscountAmount: nextCashierMaxDiscountAmount,
       },
     });
+
+    const prevTaxEnabled = existing?.taxEnabled ?? defaultStoreSetting.taxEnabled;
+    const prevTaxRate = existing
+      ? Number(existing.taxRate)
+      : defaultStoreSetting.taxRate;
+    const prevMaxPct = existing
+      ? Number(existing.cashierMaxDiscountPercent)
+      : defaultStoreSetting.cashierMaxDiscountPercent;
+    const prevMaxAmt = existing
+      ? Number(existing.cashierMaxDiscountAmount)
+      : defaultStoreSetting.cashierMaxDiscountAmount;
+
+    const ppnChanged =
+      !existing ||
+      prevTaxEnabled !== setting.taxEnabled ||
+      prevTaxRate !== Number(setting.taxRate);
+    const discountLimitChanged =
+      !existing ||
+      prevMaxPct !== Number(setting.cashierMaxDiscountPercent) ||
+      prevMaxAmt !== Number(setting.cashierMaxDiscountAmount);
+
+    const detailParts: string[] = [];
+    if (ppnChanged) {
+      const ppnSummary = `PPN ${setting.taxEnabled ? "AKTIF" : "NONAKTIF"} (${Number(setting.taxRate)}%)`;
+      detailParts.push(
+        existing
+          ? `${ppnSummary} [sebelumnya: ${prevTaxEnabled ? "AKTIF" : "NONAKTIF"} (${prevTaxRate}%)]`
+          : ppnSummary,
+      );
+    }
+    if (discountLimitChanged) {
+      const limitSummary = `Batas diskon kasir maks ${Number(setting.cashierMaxDiscountPercent)}% / Rp ${Number(setting.cashierMaxDiscountAmount).toLocaleString("id-ID")}`;
+      detailParts.push(
+        existing
+          ? `${limitSummary} [sebelumnya: ${prevMaxPct}% / Rp ${prevMaxAmt.toLocaleString("id-ID")}]`
+          : limitSummary,
+      );
+    }
+
+    const description =
+      detailParts.length > 0
+        ? `Memperbarui pengaturan toko (${setting.storeName}): ${detailParts.join("; ")}`
+        : `Memperbarui identitas toko & struk (${setting.storeName})`;
 
     await tx.activityLog.create({
       data: {
@@ -93,7 +193,7 @@ export async function updateStoreSetting(
         action: "UPDATE_STORE_SETTING",
         entity: "store_setting",
         entityId: setting.id,
-        description: `Memperbarui identitas toko & struk (${setting.storeName})`,
+        description,
       },
     });
 
@@ -108,7 +208,10 @@ export async function updateStoreSetting(
     phone: updated.phone,
     receiptHeader: updated.receiptHeader,
     receiptFooter: updated.receiptFooter,
+    taxEnabled: updated.taxEnabled,
     taxRate: Number(updated.taxRate),
+    cashierMaxDiscountPercent: Number(updated.cashierMaxDiscountPercent),
+    cashierMaxDiscountAmount: Number(updated.cashierMaxDiscountAmount),
     updatedAt: updated.updatedAt,
   };
 }

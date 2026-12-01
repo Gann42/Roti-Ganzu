@@ -44,6 +44,10 @@ export const productTypeSchema = z.enum(["FINISHED_GOOD", "RAW_MATERIAL"], {
   message: "Tipe produk harus FINISHED_GOOD atau RAW_MATERIAL",
 });
 
+export const productDiscountTypeSchema = z.enum(["NONE", "PERCENTAGE", "FIXED"], {
+  message: "Jenis diskon harus NONE, PERCENTAGE, atau FIXED",
+});
+
 export const listProductsQuerySchema = z.object({
   q: z.string().trim().max(100).optional(),
   categoryId: z.string().trim().min(1).max(64).optional(),
@@ -93,6 +97,14 @@ const productFieldsSchema = z.object({
     .number({ message: "Harga jual harus berupa angka" })
     .min(0, "Harga jual tidak boleh negatif")
     .max(999_999_999, "Harga jual terlalu besar"),
+  discountEnabled: z.boolean().default(false),
+  discountType: productDiscountTypeSchema.default("NONE"),
+  discountValue: z.coerce
+    .number({ message: "Nilai diskon harus berupa angka" })
+    .finite("Nilai diskon tidak valid")
+    .min(0, "Diskon tidak boleh negatif")
+    .max(999_999_999, "Nilai diskon terlalu besar")
+    .default(0),
   stock: z.coerce
     .number({ message: "Stok produk harus berupa angka bulat" })
     .int("Stok produk harus berupa bilangan bulat")
@@ -109,8 +121,14 @@ const productFieldsSchema = z.object({
   isActive: z.boolean().default(true),
 });
 
-function validateSellingPriceByType(
-  data: { productType: "FINISHED_GOOD" | "RAW_MATERIAL"; sellingPrice: number },
+function validateProductBusinessRules(
+  data: {
+    productType: "FINISHED_GOOD" | "RAW_MATERIAL";
+    sellingPrice: number;
+    discountEnabled: boolean;
+    discountType: "NONE" | "PERCENTAGE" | "FIXED";
+    discountValue: number;
+  },
   ctx: z.RefinementCtx,
 ) {
   if (data.productType === "FINISHED_GOOD" && data.sellingPrice <= 0) {
@@ -120,17 +138,62 @@ function validateSellingPriceByType(
       message: "Harga jual produk jadi harus lebih dari 0",
     });
   }
+
+  if (
+    data.productType === "RAW_MATERIAL" &&
+    (data.discountEnabled || data.discountValue > 0)
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["discountEnabled"],
+      message: "Produk RAW_MATERIAL tidak boleh memiliki diskon penjualan POS",
+    });
+    return;
+  }
+
+  if (data.discountEnabled) {
+    if (data.discountType === "NONE") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["discountType"],
+        message: "Pilih jenis diskon Persentase (%) atau Nominal (Rp)",
+      });
+    }
+    if (data.discountValue <= 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["discountValue"],
+        message: "Nilai diskon harus lebih dari 0 saat diskon diaktifkan",
+      });
+    }
+  }
+
+  if (data.discountType === "PERCENTAGE" && data.discountValue > 100) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["discountValue"],
+      message: "Persentase diskon maksimal 100%",
+    });
+  }
+
+  if (data.discountType === "FIXED" && data.discountValue > data.sellingPrice) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["discountValue"],
+      message: "Nominal diskon tidak boleh melebihi harga normal",
+    });
+  }
 }
 
 export const createProductSchema = productFieldsSchema.superRefine(
-  validateSellingPriceByType,
+  validateProductBusinessRules,
 );
 
 export const updateProductSchema = productFieldsSchema
   .extend({
     isActive: z.boolean().optional(),
   })
-  .superRefine(validateSellingPriceByType);
+  .superRefine(validateProductBusinessRules);
 
 export const updateProductStatusSchema = z.object({
   isActive: z.boolean({

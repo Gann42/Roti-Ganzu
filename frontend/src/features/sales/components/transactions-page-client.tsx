@@ -41,6 +41,7 @@ import { useAuth } from "@/features/auth";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { getApiErrorMessage } from "@/lib/api-error";
 import { formatCurrency, formatDateTime, formatNumber } from "@/lib/format";
+import { formatTaxRate } from "@/lib/ppn";
 import type { PaymentMethod, SaleListMeta, SaleRecord } from "@/types/sale";
 
 import { getSaleById, listSales } from "../api/sales-api";
@@ -386,6 +387,7 @@ export function TransactionsPageClient() {
                   <TableHead>Kasir / Pelanggan</TableHead>
                   <TableHead className="text-center">Item</TableHead>
                   <TableHead>Metode</TableHead>
+                  <TableHead className="text-right">PPN</TableHead>
                   <TableHead className="text-right">Total</TableHead>
                   <TableHead className="pr-5 text-right">Aksi</TableHead>
                 </TableRow>
@@ -393,6 +395,7 @@ export function TransactionsPageClient() {
               <TableBody>
                 {sales.map((sale) => {
                   const badge = methodBadgeStyles[sale.paymentMethod];
+                  const hasPpn = Boolean(sale.taxEnabled || sale.tax > 0);
                   return (
                     <TableRow key={sale.id}>
                       <TableCell className="pl-5">
@@ -425,8 +428,43 @@ export function TransactionsPageClient() {
                           {badge.label}
                         </Badge>
                       </TableCell>
+                      <TableCell className="text-right text-xs tabular-nums">
+                        {hasPpn ? (
+                          <div className="flex flex-col items-end">
+                            <span className="font-medium text-foreground">
+                              {formatCurrency(sale.tax)}
+                            </span>
+                            <span className="text-[11px] text-muted-foreground">
+                              PPN {formatTaxRate(sale.taxRate)}%
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-muted-foreground">Tanpa PPN</span>
+                        )}
+                      </TableCell>
                       <TableCell className="text-right font-semibold tabular-nums">
-                        {formatCurrency(sale.totalAmount)}
+                        <div className="flex flex-col items-end">
+                          <span>{formatCurrency(sale.totalAmount)}</span>
+                          {hasPpn || sale.discount > 0 ? (
+                            <span className="text-[11px] font-normal text-muted-foreground">
+                              Sub {formatCurrency(sale.subtotal)}
+                              {sale.itemDiscountTotal > 0
+                                ? ` · Item -${formatCurrency(sale.itemDiscountTotal)}`
+                                : ""}
+                              {(sale.itemDiscountTotal > 0 ||
+                              sale.globalDiscountAmount > 0
+                                ? sale.globalDiscountAmount
+                                : sale.discount) > 0
+                                ? ` · Global -${formatCurrency(
+                                    sale.itemDiscountTotal > 0 ||
+                                      sale.globalDiscountAmount > 0
+                                      ? sale.globalDiscountAmount
+                                      : sale.discount,
+                                  )}`
+                                : ""}
+                            </span>
+                          ) : null}
+                        </div>
                       </TableCell>
                       <TableCell className="pr-5 text-right">
                         <Button
@@ -482,6 +520,9 @@ export function TransactionsPageClient() {
                     <div>
                       <p className="text-[11px] text-muted-foreground">
                         {formatNumber(sale.totalQuantity)} item
+                        {sale.taxEnabled || sale.tax > 0
+                          ? ` · PPN ${formatTaxRate(sale.taxRate)}% (${formatCurrency(sale.tax)})`
+                          : ""}
                       </p>
                       <p className="text-sm font-bold text-primary tabular-nums">
                         {formatCurrency(sale.totalAmount)}

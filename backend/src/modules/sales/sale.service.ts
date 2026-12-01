@@ -14,6 +14,12 @@ import {
   formatJakartaDate,
   jakartaDateBoundsToUtc,
 } from "../../utils/jakarta-time.js";
+import { roundMoney } from "../../utils/ppn.js";
+import {
+  calculateOrderPricing,
+  calculateProductUnitDiscount,
+  type DiscountTypeValue,
+} from "../../utils/pricing.js";
 import { getPurchaseDashboardSummary } from "../purchases/purchase.service.js";
 import type {
   CreateSaleInput,
@@ -29,7 +35,10 @@ export interface StoreInfoDTO {
   phone: string | null;
   receiptHeader: string | null;
   receiptFooter: string | null;
+  taxEnabled: boolean;
   taxRate: number;
+  cashierMaxDiscountPercent: number;
+  cashierMaxDiscountAmount: number;
 }
 
 export interface SaleItemDTO {
@@ -41,8 +50,11 @@ export interface SaleItemDTO {
   quantity: number;
   unitPrice: number;
   costPrice: number | null;
+  discountType: DiscountTypeValue;
+  discountValue: number;
   discount: number;
   subtotal: number;
+  netSubtotal: number;
 }
 
 export interface SalePaymentDTO {
@@ -68,7 +80,15 @@ export interface SaleDTO {
   };
   customerName: string | null;
   subtotal: number;
+  itemDiscountTotal: number;
+  subtotalAfterItemDiscount: number;
+  globalDiscountType: DiscountTypeValue;
+  globalDiscountValue: number;
+  globalDiscountAmount: number;
   discount: number;
+  taxableAmount: number;
+  taxEnabled: boolean;
+  taxRate: number;
   tax: number;
   totalAmount: number;
   paidAmount: number;
@@ -93,6 +113,9 @@ interface LockedSaleProduct {
   unit: string;
   selling_price: string;
   cost_price: string;
+  discount_enabled: boolean;
+  discount_type: DiscountTypeValue;
+  discount_value: string;
   stock: number;
   is_active: boolean;
 }
@@ -135,13 +158,10 @@ function generateCode(prefix: string): string {
   return `${prefix}-${y}${m}${d}-${h}${min}${rand}`;
 }
 
-function roundMoney(value: number): number {
-  return Math.round(value * 100) / 100;
-}
-
-async function getStoreInfo(): Promise<StoreInfoDTO> {
-  const db = getBakeryPrisma();
-  const setting = await db.storeSetting.findUnique({
+async function getStoreInfo(
+  client: Pick<BakeryPrisma.TransactionClient, "storeSetting"> = getBakeryPrisma(),
+): Promise<StoreInfoDTO> {
+  const setting = await client.storeSetting.findUnique({
     where: { id: "ganzu-bakery-main" },
   });
 
@@ -153,7 +173,10 @@ async function getStoreInfo(): Promise<StoreInfoDTO> {
       phone: null,
       receiptHeader: "GANZU BAKERY — Freshly Baked Everyday",
       receiptFooter: "Terima kasih telah berbelanja di GANZU BAKERY!",
-      taxRate: 0,
+      taxEnabled: false,
+      taxRate: 11,
+      cashierMaxDiscountPercent: 20,
+      cashierMaxDiscountAmount: 50_000,
     };
   }
 
@@ -164,7 +187,10 @@ async function getStoreInfo(): Promise<StoreInfoDTO> {
     phone: setting.phone,
     receiptHeader: setting.receiptHeader,
     receiptFooter: setting.receiptFooter,
+    taxEnabled: setting.taxEnabled,
     taxRate: Number(setting.taxRate),
+    cashierMaxDiscountPercent: Number(setting.cashierMaxDiscountPercent),
+    cashierMaxDiscountAmount: Number(setting.cashierMaxDiscountAmount),
   };
 }
 
@@ -173,21 +199,31 @@ function mapSale(
   viewerRole: UserRole,
   store?: StoreInfoDTO,
 ): SaleDTO {
-  const items: SaleItemDTO[] = row.items.map((item) => ({
-    id: item.id,
-    productId: item.productId,
-    productSku: item.productSku,
-    productName: item.productName,
-    unit: item.unit,
-    quantity: item.quantity,
-    unitPrice: Number(item.unitPrice),
-    costPrice:
-      viewerRole === "ADMIN" && item.costPriceSnapshot !== null
-        ? Number(item.costPriceSnapshot)
-        : null,
-    discount: Number(item.discount),
-    subtotal: Number(item.subtotal),
-  }));
+  const items: SaleItemDTO[] = row.items.map((item) => {
+    const lineSub = Number(item.subtotal);
+    const lineDisc = Number(item.discount);
+    return {
+      id: item.id,
+      productId: item.productId,
+      productSku: item.productSku,
+      productName: item.productName,
+      unit: item.unit,
+      quantity: item.quantity,
+      unitPrice: Number(item.unitPrice),
+      costPrice:
+        viewerRole === "ADMIN" && item.costPriceSnapshot !== null
+          ? Number(item.costPriceSnapshot)
+          : null,
+      discountType: item.discountType,
+      discountValue: Number(item.discountValue),
+      discount: lineDisc,
+      subtotal: lineSub,
+      netSubtotal:
+        Number(item.netSubtotal) > 0 || lineSub === lineDisc
+          ? Number(item.netSubtotal)
+          : Math.max(0, roundMoney(lineSub - lineDisc)),
+    };
+  });
 
   const payments: SalePaymentDTO[] = row.payments.map((p) => ({
     id: p.id,
@@ -208,7 +244,15 @@ function mapSale(
     cashier: row.cashier,
     customerName: row.customerName,
     subtotal: Number(row.subtotal),
+    itemDiscountTotal: Number(row.itemDiscountTotal),
+    subtotalAfterItemDiscount: Number(row.subtotalAfterItemDiscount),
+    globalDiscountType: row.globalDiscountType,
+    globalDiscountValue: Number(row.globalDiscountValue),
+    globalDiscountAmount: Number(row.globalDiscountAmount),
     discount: Number(row.discount),
+    taxableAmount: Number(row.taxableAmount),
+    taxEnabled: row.taxEnabled,
+    taxRate: Number(row.taxRate),
     tax: Number(row.tax),
     totalAmount: Number(row.totalAmount),
     paidAmount: Number(row.paidAmount),
@@ -232,7 +276,6 @@ export async function createSale(
   actorRole: UserRole,
 ): Promise<{ sale: SaleDTO; idempotentReplay: boolean }> {
   const db = requireBakeryPrisma("transaksi penjualan POS");
-  const store = await getStoreInfo();
 
   // 1. Cek idempotencyKey terlebih dahulu untuk mencegah transaksi ganda (double-click / retry).
   if (input.idempotencyKey) {
@@ -247,6 +290,7 @@ export async function createSale(
           "Kunci transaksi (idempotency key) sudah digunakan oleh transaksi lain.",
         );
       }
+      const store = await getStoreInfo();
       return {
         sale: mapSale(existing, actorRole, store),
         idempotentReplay: true,
@@ -279,6 +323,9 @@ export async function createSale(
             unit,
             selling_price::text AS selling_price,
             cost_price::text AS cost_price,
+            discount_enabled,
+            discount_type::text AS discount_type,
+            discount_value::text AS discount_value,
             stock,
             is_active
           FROM products
@@ -310,7 +357,11 @@ export async function createSale(
               "Kunci transaksi (idempotency key) sudah digunakan oleh transaksi lain.",
             );
           }
-          return { sale: alreadyCommitted, idempotentReplay: true };
+          return {
+            sale: alreadyCommitted,
+            store: await getStoreInfo(tx),
+            idempotentReplay: true,
+          };
         }
       }
 
@@ -362,21 +413,131 @@ export async function createSale(
         }
       }
 
-      let subtotal = 0;
-      const preparedItems: Array<{
-        product: LockedSaleProduct;
-        quantity: number;
-        unitPrice: number;
-        costPrice: number;
-        costPriceSnapshot: number | null;
-        lineSubtotal: number;
-      }> = [];
+      const store = await getStoreInfo(tx);
 
-      for (const productId of sortedProductIds) {
-        const product = lockedProducts.get(productId)!;
-        const quantity = mergedQuantities.get(productId)!;
-        const unitPrice = Number(product.selling_price);
-        const productionHpp = latestProductionCostMap.get(productId);
+      // Resolusi harga pokok (HPP snapshot) & siapkan baris item sesuai urutan input.
+      const resolvedGlobalType: DiscountTypeValue =
+        input.globalDiscountType ??
+        ((input.discount ?? 0) > 0 ? "FIXED" : "NONE");
+      const resolvedGlobalValue =
+        input.globalDiscountType !== undefined
+          ? (input.globalDiscountValue ?? 0)
+          : (input.discount ?? 0);
+
+      let pricing;
+      try {
+        pricing = calculateOrderPricing({
+          items: input.items.map((entry) => {
+            const product = lockedProducts.get(entry.productId)!;
+            const dbUnitPrice = roundMoney(Number(product.selling_price));
+            const dbProductDiscount = calculateProductUnitDiscount({
+              sellingPrice: dbUnitPrice,
+              discountEnabled: Boolean(product.discount_enabled),
+              discountType: product.discount_type,
+              discountValue: Number(product.discount_value),
+              productType: product.product_type,
+            });
+
+            // Tolak manipulasi harga / diskon produk dari frontend:
+            // sumber kebenaran selalu dari master produk di database.
+            if (
+              entry.unitPrice !== undefined &&
+              roundMoney(entry.unitPrice) !== dbUnitPrice
+            ) {
+              throw ApiError.badRequest(
+                `Harga normal produk "${product.name}" tidak cocok dengan database. Silakan segarkan katalog POS.`,
+              );
+            }
+
+            if (
+              entry.discountedPrice !== undefined &&
+              roundMoney(entry.discountedPrice) !== dbProductDiscount.discountedPrice
+            ) {
+              throw ApiError.badRequest(
+                `Harga diskon produk "${product.name}" tidak sesuai dengan konfigurasi produk di database.`,
+              );
+            }
+
+            if (
+              entry.discountType !== undefined ||
+              entry.discountValue !== undefined
+            ) {
+              const sentType = entry.discountType ?? "NONE";
+              const sentValue = roundMoney(entry.discountValue ?? 0);
+              const dbValue = roundMoney(dbProductDiscount.discountValue);
+              if (
+                sentType !== dbProductDiscount.discountType ||
+                sentValue !== dbValue
+              ) {
+                throw ApiError.badRequest(
+                  `Pengaturan diskon produk "${product.name}" tidak sesuai dengan database (tidak dapat diubah manual di POS).`,
+                );
+              }
+            }
+
+            return {
+              unitPrice: dbUnitPrice,
+              quantity: entry.quantity,
+              discountType: dbProductDiscount.discountType,
+              discountValue: dbProductDiscount.discountValue,
+            };
+          }),
+          globalDiscountType: resolvedGlobalType,
+          globalDiscountValue: resolvedGlobalValue,
+          taxEnabled: store.taxEnabled,
+          taxRate: store.taxRate,
+        });
+      } catch (err) {
+        if (err instanceof ApiError) throw err;
+        throw ApiError.badRequest(
+          err instanceof Error
+            ? err.message
+            : "Perhitungan diskon transaksi tidak valid.",
+        );
+      }
+
+      if (
+        input.expectedTotal !== undefined &&
+        Math.round(input.expectedTotal) !== Math.round(pricing.totalAmount)
+      ) {
+        throw ApiError.badRequest(
+          `Total transaksi tidak sesuai dengan perhitungan server (Rp ${pricing.totalAmount.toLocaleString("id-ID")}). Silakan segarkan katalog POS.`,
+        );
+      }
+
+      // Validasi batas diskon manual (Diskon Transaksi / Global) untuk role CASHIER.
+      // Diskon otomatis per produk dikelola oleh ADMIN melalui Edit Produk.
+      if (actorRole === "CASHIER" && pricing.globalDiscountAmount > 0) {
+        const maxPct = store.cashierMaxDiscountPercent;
+        const maxAmt = store.cashierMaxDiscountAmount;
+
+        if (
+          pricing.globalDiscountType === "PERCENTAGE" &&
+          pricing.globalDiscountValue > maxPct
+        ) {
+          throw ApiError.forbidden(
+            `Diskon global (${pricing.globalDiscountValue}%) melebihi batas maksimal Kasir (${maxPct}%).`,
+          );
+        }
+
+        const maxGlobalByPct = Math.round(
+          (pricing.subtotalAfterItemDiscount * Math.round(maxPct * 100)) /
+            10000,
+        );
+        if (
+          pricing.globalDiscountAmount > maxAmt ||
+          pricing.globalDiscountAmount > maxGlobalByPct
+        ) {
+          throw ApiError.forbidden(
+            `Diskon global (Rp ${pricing.globalDiscountAmount.toLocaleString("id-ID")}) melebihi batas maksimal Kasir (${maxPct}% / maks Rp ${maxAmt.toLocaleString("id-ID")}).`,
+          );
+        }
+      }
+
+      const preparedItems = input.items.map((entry, index) => {
+        const product = lockedProducts.get(entry.productId)!;
+        const pricedLine = pricing.items[index]!;
+        const productionHpp = latestProductionCostMap.get(entry.productId);
         const masterCostPrice = roundMoney(Number(product.cost_price));
 
         let resolvedCostPrice = 0;
@@ -389,32 +550,24 @@ export async function createSale(
           resolvedCostSnapshot = masterCostPrice;
         }
 
-        const lineSubtotal = roundMoney(unitPrice * quantity);
-
-        subtotal = roundMoney(subtotal + lineSubtotal);
-        preparedItems.push({
+        return {
           product,
-          quantity,
-          unitPrice,
+          quantity: pricedLine.quantity,
+          unitPrice: pricedLine.unitPrice,
           costPrice: resolvedCostPrice,
           costPriceSnapshot: resolvedCostSnapshot,
-          lineSubtotal,
-        });
-      }
+          discountType: pricedLine.discountType,
+          discountValue: pricedLine.discountValue,
+          discountAmount: pricedLine.discountAmount,
+          lineSubtotal: pricedLine.grossSubtotal,
+          netSubtotal: pricedLine.netSubtotal,
+        };
+      });
 
-      const discount = roundMoney(input.discount ?? 0);
-      if (discount > subtotal) {
-        throw ApiError.badRequest(
-          `Diskon (Rp ${discount.toLocaleString("id-ID")}) tidak boleh melebihi subtotal belanja (Rp ${subtotal.toLocaleString("id-ID")}).`,
-        );
-      }
-
-      const taxableAmount = Math.max(0, roundMoney(subtotal - discount));
-      const tax =
-        store.taxRate > 0
-          ? roundMoney((taxableAmount * store.taxRate) / 100)
-          : 0;
-      const totalAmount = roundMoney(taxableAmount + tax);
+      const subtotal = pricing.subtotal;
+      const discount = pricing.totalDiscount;
+      const tax = pricing.taxAmount;
+      const totalAmount = pricing.totalAmount;
 
       if (totalAmount <= 0) {
         throw ApiError.badRequest("Total transaksi harus lebih dari 0.");
@@ -458,7 +611,15 @@ export async function createSale(
           cashierId: actorId,
           customerName: input.customerName,
           subtotal,
+          itemDiscountTotal: pricing.itemDiscountTotal,
+          subtotalAfterItemDiscount: pricing.subtotalAfterItemDiscount,
+          globalDiscountType: pricing.globalDiscountType,
+          globalDiscountValue: pricing.globalDiscountValue,
+          globalDiscountAmount: pricing.globalDiscountAmount,
           discount,
+          taxableAmount: pricing.taxableAmount,
+          taxEnabled: pricing.taxEnabled,
+          taxRate: pricing.taxRate,
           tax,
           totalAmount,
           paidAmount,
@@ -477,8 +638,11 @@ export async function createSale(
               unitPrice: entry.unitPrice,
               costPrice: entry.costPrice,
               costPriceSnapshot: entry.costPriceSnapshot,
-              discount: 0,
+              discountType: entry.discountType,
+              discountValue: entry.discountValue,
+              discount: entry.discountAmount,
               subtotal: entry.lineSubtotal,
+              netSubtotal: entry.netSubtotal,
             })),
           },
           payments: {
@@ -500,9 +664,12 @@ export async function createSale(
       });
 
       // 7. Kurangi stok produk & catat mutasi stok penjualan secara konsisten.
+      const runningStockMap = new Map<string, number>();
       for (const entry of preparedItems) {
-        const stockBefore = entry.product.stock;
+        const stockBefore =
+          runningStockMap.get(entry.product.id) ?? entry.product.stock;
         const stockAfter = stockBefore - entry.quantity;
+        runningStockMap.set(entry.product.id, stockAfter);
 
         await tx.product.update({
           where: { id: entry.product.id },
@@ -525,21 +692,66 @@ export async function createSale(
         });
       }
 
+      const discountNote =
+        discount > 0
+          ? ` · Diskon total Rp ${discount.toLocaleString("id-ID")} (item Rp ${pricing.itemDiscountTotal.toLocaleString("id-ID")}, global Rp ${pricing.globalDiscountAmount.toLocaleString("id-ID")})`
+          : "";
+
       await tx.activityLog.create({
         data: {
           userId: actorId,
           action: "CREATE_SALE",
           entity: "sale",
           entityId: sale.id,
-          description: `Transaksi POS ${invoiceNumber} (${input.paymentMethod}) total Rp ${totalAmount.toLocaleString("id-ID")}`,
+          description: `Transaksi POS ${invoiceNumber} (${input.paymentMethod}) total Rp ${totalAmount.toLocaleString("id-ID")}${discountNote}`,
         },
       });
 
-      return { sale, idempotentReplay: false };
+      if (discount > 0) {
+        const discountedItemsSummary = preparedItems
+          .filter((entry) => entry.discountAmount > 0)
+          .map(
+            (entry) =>
+              `${entry.product.name}: ${
+                entry.discountType === "PERCENTAGE"
+                  ? `${entry.discountValue}% (-Rp ${entry.discountAmount.toLocaleString("id-ID")})`
+                  : `-Rp ${entry.discountAmount.toLocaleString("id-ID")}`
+              }`,
+          )
+          .join("; ");
+
+        const globalPart =
+          pricing.globalDiscountAmount > 0
+            ? `Diskon global ${
+                pricing.globalDiscountType === "PERCENTAGE"
+                  ? `${pricing.globalDiscountValue}%`
+                  : "nominal"
+              } (-Rp ${pricing.globalDiscountAmount.toLocaleString("id-ID")})`
+            : "";
+
+        const combinedParts = [
+          discountedItemsSummary ? `Item [${discountedItemsSummary}]` : "",
+          globalPart,
+        ]
+          .filter(Boolean)
+          .join(", ");
+
+        await tx.activityLog.create({
+          data: {
+            userId: actorId,
+            action: "APPLY_SALE_DISCOUNT",
+            entity: "sale",
+            entityId: sale.id,
+            description: `Pemberian diskon pada ${invoiceNumber}: ${combinedParts} (Total diskon Rp ${discount.toLocaleString("id-ID")})`,
+          },
+        });
+      }
+
+      return { sale, store, idempotentReplay: false };
     });
 
     return {
-      sale: mapSale(txResult.sale, actorRole, store),
+      sale: mapSale(txResult.sale, actorRole, txResult.store),
       idempotentReplay: txResult.idempotentReplay,
     };
   } catch (error) {
@@ -557,6 +769,7 @@ export async function createSale(
         include: saleInclude,
       });
       if (existing && (actorRole === "ADMIN" || existing.cashierId === actorId)) {
+        const store = await getStoreInfo();
         return {
           sale: mapSale(existing, actorRole, store),
           idempotentReplay: true,
@@ -784,6 +997,9 @@ export async function getBakeryDashboardSummary(
         select: {
           id: true,
           subtotal: true,
+          itemDiscountTotal: true,
+          subtotalAfterItemDiscount: true,
+          globalDiscountAmount: true,
           discount: true,
           totalAmount: true,
           paymentMethod: true,
@@ -884,11 +1100,25 @@ export async function getBakeryDashboardSummary(
       dayBucket.revenue = roundMoney(dayBucket.revenue + amount);
     }
 
-    // Alokasi diskon proporsional dalam satuan sen untuk laba kotor Admin
-    const saleSubtotalCents = Math.round(Number(sale.subtotal) * 100);
+    // Alokasi diskon global proporsional (dalam sen) setelah diskon langsung per item.
+    const itemNetCentsList = sale.items.map((it) =>
+      Math.max(
+        0,
+        Math.round(Number(it.subtotal) * 100) -
+          Math.max(0, Math.round(Number(it.discount) * 100)),
+      ),
+    );
+    const afterItemSubtotalCents = itemNetCentsList.reduce(
+      (sum, c) => sum + c,
+      0,
+    );
+    const rawGlobalDiscountCents =
+      Number(sale.itemDiscountTotal) > 0 || Number(sale.globalDiscountAmount) > 0
+        ? Math.round(Number(sale.globalDiscountAmount) * 100)
+        : Math.round(Number(sale.discount) * 100);
     const orderDiscountCents = Math.min(
-      Math.max(0, Math.round(Number(sale.discount) * 100)),
-      saleSubtotalCents,
+      Math.max(0, rawGlobalDiscountCents),
+      afterItemSubtotalCents,
     );
     let remainingDiscCents = orderDiscountCents;
 
@@ -907,27 +1137,22 @@ export async function getBakeryDashboardSummary(
       productStats.set(item.productId, existing);
 
       if (isAdmin) {
-        const lineGrossCents = Math.round(Number(item.subtotal) * 100);
-        const directDiscCents = Math.max(
-          0,
-          Math.round(Number(item.discount) * 100),
-        );
+        const afterItemCents = itemNetCentsList[idx] ?? 0;
         let allocDiscCents = 0;
-        if (orderDiscountCents > 0 && saleSubtotalCents > 0) {
+        if (orderDiscountCents > 0 && afterItemSubtotalCents > 0) {
           if (idx === sale.items.length - 1) {
             allocDiscCents = remainingDiscCents;
           } else {
             allocDiscCents = Math.min(
-              Math.round((orderDiscountCents * lineGrossCents) / saleSubtotalCents),
+              Math.round(
+                (orderDiscountCents * afterItemCents) / afterItemSubtotalCents,
+              ),
               remainingDiscCents,
             );
             remainingDiscCents -= allocDiscCents;
           }
         }
-        const netCents = Math.max(
-          0,
-          lineGrossCents - directDiscCents - allocDiscCents,
-        );
+        const netCents = Math.max(0, afterItemCents - allocDiscCents);
         totalNetSalesCents += netCents;
 
         if (item.costPriceSnapshot !== null) {

@@ -1,3 +1,5 @@
+import type { DiscountType } from "@/lib/pricing";
+
 export type StockFilter = "all" | "available" | "low" | "out";
 
 export type ProductType = "FINISHED_GOOD" | "RAW_MATERIAL";
@@ -25,6 +27,11 @@ export interface ProductItem {
   unit: string;
   costPrice: number | null;
   sellingPrice: number;
+  discountEnabled: boolean;
+  discountType: DiscountType;
+  discountValue: number;
+  discountAmount: number;
+  discountedPrice: number;
   stock: number;
   minStock: number;
   isLowStock: boolean;
@@ -75,6 +82,9 @@ export interface ProductPayload {
   unit?: string;
   costPrice: number;
   sellingPrice: number;
+  discountEnabled?: boolean;
+  discountType?: DiscountType;
+  discountValue?: number;
   stock: number;
   minStock: number;
   imageUrl?: string | null;

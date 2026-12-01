@@ -280,7 +280,10 @@ async function main() {
       phone: null,
       receiptHeader: "GANZU BAKERY — Freshly Baked Everyday",
       receiptFooter: "Terima kasih telah berbelanja di GANZU BAKERY!",
-      taxRate: 0,
+      taxEnabled: false,
+      taxRate: 11,
+      cashierMaxDiscountPercent: 20,
+      cashierMaxDiscountAmount: 50_000,
     },
   });
 
