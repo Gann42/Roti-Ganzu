@@ -5,11 +5,6 @@
 export type UserRole = "ADMIN" | "CASHIER";
 
 /**
- * Alias kompatibilitas untuk route Hotel lama sebelum tahap pembersihan (Tahap 7).
- */
-export type AllowedRole = UserRole | "RECEPTIONIST";
-
-/**
  * Data pengguna yang aman dikirim ke client.
  * Password dan hash-nya tidak pernah menjadi bagian dari tipe ini.
  */

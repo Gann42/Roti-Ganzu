@@ -29,15 +29,17 @@ export function SiteFooter() {
               {item.label}
             </a>
           ))}
-          <a
-            href={siteConfig.apiHealthUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1 transition-colors hover:text-foreground"
-          >
-            API health
-            <ArrowUpRight className="size-3.5" aria-hidden="true" />
-          </a>
+          {siteConfig.apiHealthUrl ? (
+            <a
+              href={siteConfig.apiHealthUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 transition-colors hover:text-foreground"
+            >
+              API health
+              <ArrowUpRight className="size-3.5" aria-hidden="true" />
+            </a>
+          ) : null}
         </nav>
       </div>
 

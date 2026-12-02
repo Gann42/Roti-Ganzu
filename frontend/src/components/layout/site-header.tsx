@@ -27,18 +27,20 @@ export function SiteHeader() {
         </nav>
 
         <div className="flex items-center gap-2">
-          <Button asChild variant="outline" size="sm">
-            <a
-              href={siteConfig.apiHealthUrl}
-              target="_blank"
-              rel="noreferrer"
-              aria-label="Buka status API di tab baru"
-            >
-              <Activity aria-hidden="true" />
-              <span className="hidden sm:inline">Status API</span>
-              <span className="sm:hidden">API</span>
-            </a>
-          </Button>
+          {siteConfig.apiHealthUrl ? (
+            <Button asChild variant="outline" size="sm">
+              <a
+                href={siteConfig.apiHealthUrl}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="Buka status API di tab baru"
+              >
+                <Activity aria-hidden="true" />
+                <span className="hidden sm:inline">Status API</span>
+                <span className="sm:hidden">API</span>
+              </a>
+            </Button>
+          ) : null}
           <AuthNav />
         </div>
       </div>

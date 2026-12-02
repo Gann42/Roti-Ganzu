@@ -7,7 +7,7 @@ import {
 } from "./lib/bakery-prisma.js";
 
 // Fail-fast saat startup: backend GANZU BAKERY wajib memiliki database Bakery valid
-// dan tidak pernah fallback ke DATABASE_URL (Hotel).
+// dan tidak pernah fallback ke DATABASE_URL milik database eksternal/legacy.
 try {
   assertBakeryDatabaseConfigured();
 } catch (error) {

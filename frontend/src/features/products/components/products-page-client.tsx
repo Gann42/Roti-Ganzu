@@ -432,7 +432,7 @@ export function ProductsPageClient() {
             <code>BAKERY_DATABASE_URL</code> belum diisi di{" "}
             <code>backend/.env</code>. Isi URL database PostgreSQL khusus
             GANZU BAKERY lalu jalankan migrasi &amp; seed agar seluruh katalog
-            produk aktif tanpa menyentuh database Hotel lama.
+            produk aktif.
           </AlertDescription>
         </Alert>
       ) : null}

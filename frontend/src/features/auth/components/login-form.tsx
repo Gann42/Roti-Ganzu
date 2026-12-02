@@ -21,7 +21,15 @@ import type { ApiFailure } from "@/types/api";
 
 function loginErrorMessage(error: unknown) {
   if (!(error instanceof ApiClientError)) {
-    return `Tidak dapat terhubung ke backend di ${resolveApiBaseUrl()}. Pastikan backend berjalan dan origin frontend diizinkan oleh CORS_ORIGIN.`;
+    let targetLabel = "backend API";
+    try {
+      targetLabel = resolveApiBaseUrl();
+    } catch (cfgError) {
+      return cfgError instanceof Error
+        ? cfgError.message
+        : "Konfigurasi NEXT_PUBLIC_API_URL belum diatur.";
+    }
+    return `Tidak dapat terhubung ke backend di ${targetLabel}. Pastikan backend berjalan dan origin frontend diizinkan oleh CORS_ORIGIN.`;
   }
 
   if (error.status === 422) {

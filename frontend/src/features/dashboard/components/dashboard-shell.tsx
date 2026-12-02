@@ -124,26 +124,6 @@ const analysisNavigation: NavigationItem[] = [
   },
 ];
 
-const LEGACY_HOTEL_PATH_PREFIXES = [
-  "/dashboard/rooms",
-  "/dashboard/room-types",
-  "/dashboard/guests",
-  "/dashboard/reservations",
-  "/dashboard/payments",
-  "/dashboard/invoices",
-  "/dashboard/check-in",
-  "/dashboard/check-out",
-] as const;
-
-function isLegacyHotelPath(pathname: string): boolean {
-  if (process.env.NEXT_PUBLIC_ENABLE_LEGACY_HOTEL_ROUTES === "true") {
-    return false;
-  }
-  return LEGACY_HOTEL_PATH_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
-  );
-}
-
 const roleLabels = {
   ADMIN: "Administrator",
   CASHIER: "Kasir",
@@ -516,24 +496,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <main className="mx-auto w-full max-w-[1440px] px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
-          {isLegacyHotelPath(pathname) ? (
-            <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-border bg-card px-6 py-16 text-center shadow-[var(--shadow-card)]">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                404 · GANZU BAKERY
-              </p>
-              <h2 className="text-lg font-semibold tracking-tight text-foreground">
-                Halaman Tidak Tersedia
-              </h2>
-              <p className="max-w-md text-xs leading-5 text-muted-foreground">
-                Rute ini tidak termasuk dalam modul aktif GANZU BAKERY POS.
-              </p>
-              <Button asChild variant="outline" size="sm" className="mt-1">
-                <Link href="/dashboard">Kembali ke Dashboard</Link>
-              </Button>
-            </div>
-          ) : (
-            children
-          )}
+          {children}
         </main>
       </div>
     </div>

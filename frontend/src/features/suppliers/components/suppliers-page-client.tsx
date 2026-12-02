@@ -311,7 +311,7 @@ export function SuppliersPageClient() {
             <code>BAKERY_DATABASE_URL</code> belum diisi di{" "}
             <code>backend/.env</code>. Isi URL database PostgreSQL khusus
             GANZU BAKERY lalu jalankan migrasi &amp; seed agar data supplier
-            tersimpan terpisah dari database Hotel lama.
+            tersimpan dengan benar.
           </AlertDescription>
         </Alert>
       ) : null}

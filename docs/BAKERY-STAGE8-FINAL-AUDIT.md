@@ -26,7 +26,7 @@
 | 1 | **Recipe Management** | **PASS** | Validasi `FINISHED_GOOD` / `RAW_MATERIAL`, konsistensi satuan dasar, sumber harga berurutan (`LATEST_PURCHASE` -> `PRODUCT_COST_PRICE` -> `UNAVAILABLE`) + `costCoverage`, versioning (`v1 -> v2`), blokir delete/ubah tipe (`409`), RBAC `ADMIN`-only. |
 | 2 | **Production Management** | **PASS** | Validasi stok sebelum transaksi, transaksi atomik + row-level lock terurut (`ORDER BY id ASC`), anti stok negatif (aplikasi + DB `CHECK`), idempotency replay, dukungan `addToFinishedStock`, snapshot `ProductionIngredient` immutable, `StockMovement` & `ActivityLog` atomik, tanpa endpoint `DELETE`. |
 | 3 | **Production Costing & Profit** | **PASS** | HPP aktual batch & unit berbasis snapshot, perbandingan estimasi vs aktual, deteksi perubahan harga bahan, `SaleItem.costPriceSnapshot` (produksi terbaru -> `Product.costPrice` -> `null`), tidak pernah memakai `sellingPrice` dan tidak auto-overwrite `Product.costPrice`, gross profit historis utuh, RBAC `ADMIN`-only. |
-| 4 | **Database Integrity & Isolasi 3 DB** | **PASS** | `10` Foreign Key Stage 8 + `23` CHECK constraint aktif di `BAKERY_TEST_DATABASE_URL`, `0` stok negatif, `0` perubahan di Hotel (`DATABASE_URL`) dan Bakery Live (`BAKERY_DATABASE_URL`). |
+| 4 | **Database Integrity & Isolasi Database Bakery** | **PASS** | `10` Foreign Key Stage 8 + `23` CHECK constraint aktif di `BAKERY_TEST_DATABASE_URL`, `0` stok negatif, `0` perubahan di Bakery Live (`BAKERY_DATABASE_URL`). |
 | 5 | **Regression & Build** | **PASS** | `137/137` PASS (`0` FAIL) untuk seluruh regresi Stage 1 – 8.5, `npm run typecheck` PASS, `npm run lint` PASS, `npm run build` PASS. |
 
 ### Ringkasan Regresi & Build Terverifikasi (Log Terakhir Pasca-Stage 8.5)
@@ -50,15 +50,16 @@
 
 ---
 
-## 3. Verifikasi Integritas & Isolasi 3 Database
+## 3. Verifikasi Integritas & Isolasi Database Bakery
 
-Verifikasi dilakukan menggunakan transaksi **`BEGIN TRANSACTION READ ONLY`** (`task-3341`, `allThreeTargetsDistinct: true`) tanpa menampilkan kredensial atau hostname lengkap:
+Verifikasi dilakukan menggunakan transaksi **`BEGIN TRANSACTION READ ONLY`** (`task-3341`, seluruh target database Bakery terverifikasi distinct) tanpa menampilkan kredensial atau hostname lengkap:
 
 | Target Database | Env Variable | Tabel | Migration | Schema Stage 8 | Status Isolasi |
 | :--- | :--- | :-: | :-: | :-: | :--- |
-| **Hotel** | `DATABASE_URL` | 10 | 3 (Hotel) | Tidak ada | **Utuh — 0 perubahan** |
 | **Bakery Live** | `BAKERY_DATABASE_URL` | 16 | 4 (Stage 1–7) | Tidak ada (`products.product_type = false`) | **Utuh — 0 perubahan** |
 | **Bakery Testing** | `BAKERY_TEST_DATABASE_URL` | 20 | 6 (Stage 1–8.2) | Lengkap (`product_type`, `recipes`, `recipe_items`, `productions`, `production_ingredients`) | **Aktif untuk testing (`bakeryDbTarget: "test"`)** |
+
+Database eksternal/legacy beserta schema dan migration-nya sudah dihapus dari repository. `DATABASE_URL` hanya dipertahankan sebagai guard isolasi opsional dan bukan target data aplikasi.
 
 **Integrity Checks di `BAKERY_TEST_DATABASE_URL`:**
 - `10` Foreign Key Stage 8 aktif (`ON DELETE RESTRICT` pada `productions`, `production_ingredients`, `recipes`, serta referensi produk/user; `ON DELETE CASCADE` hanya untuk `recipe_items.recipe_id`).

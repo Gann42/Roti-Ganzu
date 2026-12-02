@@ -18,13 +18,16 @@ export interface ApiResult<T, M = Record<string, unknown>> {
   meta?: M;
 }
 
+function isLocalDevHostname(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  return lower === "localhost" || lower === "127.0.0.1";
+}
+
 /**
  * Menentukan base URL API dari browser.
  *
- * Bila NEXT_PUBLIC_API_URL tidak diisi, gunakan hostname halaman saat ini
- * (localhost, 127.0.0.1, atau IP LAN) agar cookie sesi tetap berada pada host
- * yang sama dengan frontend. Untuk deployment, isi NEXT_PUBLIC_API_URL secara
- * eksplisit.
+ * Pada Vercel Services (single project same-origin), atur NEXT_PUBLIC_API_URL="/api/v1".
+ * Fallback `:4000` hanya berlaku saat diakses lewat host pengembangan lokal (`localhost` / `127.0.0.1`).
  */
 export function resolveApiBaseUrl() {
   const configured = process.env.NEXT_PUBLIC_API_URL?.trim();
@@ -34,10 +37,18 @@ export function resolveApiBaseUrl() {
   }
 
   if (typeof window !== "undefined") {
-    return `${window.location.protocol}//${window.location.hostname}:4000/api/v1`;
+    if (isLocalDevHostname(window.location.hostname)) {
+      return `${window.location.protocol}//${window.location.hostname}:4000/api/v1`;
+    }
+
+    return "/api/v1";
   }
 
-  return siteConfig.apiBaseUrl;
+  if (siteConfig.apiBaseUrl) {
+    return siteConfig.apiBaseUrl;
+  }
+
+  return "/api/v1";
 }
 
 /**
@@ -59,8 +70,12 @@ export function resolveAssetUrl(url?: string | null): string | null {
     return normalizedPath;
   }
 
-  const base = resolveApiBaseUrl().replace(/\/api(\/v\d+)?$/i, "");
-  return `${base}${normalizedPath}`;
+  try {
+    const base = resolveApiBaseUrl().replace(/\/api(\/v\d+)?$/i, "");
+    return `${base}${normalizedPath}`;
+  } catch {
+    return null;
+  }
 }
 
 async function requestJson<T>(
@@ -100,7 +115,7 @@ async function requestJson<T>(
 }
 
 /**
- * Klien fetch tipis untuk REST API Pohon Inn.
+ * Klien fetch tipis untuk REST API GANZU BAKERY POS.
  * Modul fitur dapat memakai fungsi ini agar format error tetap konsisten.
  */
 export async function apiFetch<T>(

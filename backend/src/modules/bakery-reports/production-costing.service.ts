@@ -580,7 +580,8 @@ export async function getProductionCostingReport(
         : null,
     },
     productComparisons,
-    batchHistory: [...batchHistoryAsc].reverse(),
+    // Batasi riwayat batch JSON agar payload response tetap aman di bawah batas 4,5 MB Vercel Functions.
+    batchHistory: [...batchHistoryAsc].reverse().slice(0, 200),
     ingredientPriceChanges,
     incompleteRecipes,
     bakeryDatabaseReady: true,

@@ -29,13 +29,14 @@
 
 ---
 
-## 2. Status Isolasi 3 Database
+## 2. Status Isolasi Database Bakery
 
 | Database | Env Variable | Status Schema | Status Operasional |
 | :--- | :--- | :--- | :--- |
-| **Hotel** | `DATABASE_URL` | 10 tabel (3 migration Hotel) | Terisolasi penuh — 0 perubahan |
 | **Bakery Live** | `BAKERY_DATABASE_URL` | 16 tabel (4 migration Stage 1–7) | Terisolasi penuh — belum dimigrasi ke Stage 8 |
 | **Bakery Testing** | `BAKERY_TEST_DATABASE_URL` | 20 tabel (6 migration Stage 1–8.2) | Target aktif development/testing (`BAKERY_DB_TARGET=test`) |
+
+Database eksternal/legacy beserta schema dan migration-nya sudah dihapus dari repository. `DATABASE_URL` tidak lagi digunakan sebagai sumber data aplikasi; bila variabel opsional itu masih ada di environment, nilainya hanya dipakai sebagai guard isolasi.
 
 ---
 

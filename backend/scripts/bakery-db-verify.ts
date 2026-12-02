@@ -132,13 +132,20 @@ async function main() {
     );
   });
 
-  // 4. Cek isolasi terhadap database Hotel lama
-  check("Database Hotel lama (schema.prisma & migrations) tetap utuh dan terpisah", () => {
-    const hotelSchemaPath = path.join(backendRoot, "prisma", "schema.prisma");
-    assert.ok(fs.existsSync(hotelSchemaPath));
-    const hotelSchema = fs.readFileSync(hotelSchemaPath, "utf8");
-    assert.ok(hotelSchema.includes("model Reservation"));
-    assert.ok(hotelSchema.includes("model Room"));
+  // 4. Pastikan schema Prisma legacy Hotel sudah dibersihkan dan hanya schema Bakery yang aktif
+  check("Schema Prisma tunggal GANZU BAKERY POS aktif dan bebas schema Hotel legacy", () => {
+    const legacyHotelSchemaPath = path.join(backendRoot, "prisma", "schema.prisma");
+    const bakerySchemaPath = path.join(
+      backendRoot,
+      "prisma",
+      "bakery",
+      "schema.prisma",
+    );
+    assert.equal(fs.existsSync(legacyHotelSchemaPath), false);
+    assert.ok(fs.existsSync(bakerySchemaPath));
+    const bakerySchema = fs.readFileSync(bakerySchemaPath, "utf8");
+    assert.ok(bakerySchema.includes("model Product"));
+    assert.ok(bakerySchema.includes("model Sale"));
   });
 
   // 5. Cek keamanan BAKERY_DATABASE_URL tidak sama dengan DATABASE_URL (string maupun host+database)

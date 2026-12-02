@@ -1,8 +1,8 @@
 {
-  "name": "@pohon-inn/frontend",
+  "name": "@ganzu-bakery/frontend",
   "version": "0.1.0",
   "private": true,
-  "description": "Antarmuka Pohon Inn Hotel Management System",
+  "description": "Antarmuka GANZU BAKERY POS",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

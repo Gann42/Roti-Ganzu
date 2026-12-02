@@ -11,29 +11,42 @@ config({
   quiet: true,
 });
 
+const isVercelRuntime =
+  process.env.VERCEL === "1" || Boolean(process.env.VERCEL_ENV);
+
 const envSchema = z.object({
   NODE_ENV: z
     .enum(["development", "test", "production"])
     .default("development"),
   PORT: z.coerce.number().int().positive().max(65535).default(4000),
-  // Database Hotel lama (opsional pada runtime GANZU BAKERY; tetap dipertahankan untuk kompatibilitas skrip Hotel).
+  // Database eksternal/legacy (opsional). Dipakai hanya sebagai guard agar
+  // BAKERY_DATABASE_URL dan BAKERY_TEST_DATABASE_URL tidak menunjuk ke database lama.
   DATABASE_URL: z.string().trim().default(""),
   // Database terpisah untuk GANZU BAKERY POS (Opsi A: branch/database Neon baru).
   BAKERY_DATABASE_URL: z.string().trim().optional(),
-  // Database khusus testing terpisah (host wajib berbeda dari Hotel & Bakery Live).
+  // Database khusus testing terpisah (host wajib berbeda dari Bakery Live dan database eksternal lain).
   BAKERY_TEST_DATABASE_URL: z.string().trim().optional(),
   // Mode target DB Bakery: "live" (default operasional) atau "test" (eksplisit memakai BAKERY_TEST_DATABASE_URL).
   BAKERY_DB_TARGET: z.enum(["live", "test"]).default("live"),
-  // Jumlah hop reverse proxy terpercaya (0 = akses langsung lokal, 1 = Railway/Render/Nginx, 2 = Cloudflare + Railway).
+  // Jumlah hop reverse proxy terpercaya (0 = akses langsung lokal, 1 = Vercel / reverse proxy 1 hop).
   // Dilarang menggunakan boolean `true` agar X-Forwarded-For tidak bisa di-spoof oleh klien.
-  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
-  // Isolasi route API legacy Hotel (default false agar tidak terekspos pada runtime GANZU BAKERY).
-  ENABLE_LEGACY_HOTEL_ROUTES: z.enum(["true", "false"]).default("false"),
-  // Kebijakan SameSite cookie sesi: default "lax" (dev/test) atau "none" (production lintas origin dengan HTTPS).
+  TRUST_PROXY_HOPS: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(5)
+    .default(isVercelRuntime ? 1 : 0),
+  // Kebijakan SameSite cookie sesi: default "lax" (same-origin Vercel Services / lokal), "strict", atau "none".
   COOKIE_SAME_SITE: z.enum(["lax", "strict", "none"]).optional(),
-  // Ukuran pool koneksi PostgreSQL. Default 10 sesuai perilaku driver `pg`.
-  // Turunkan bila memakai layanan database dengan batas koneksi ketat.
-  DATABASE_POOL_MAX: z.coerce.number().int().positive().max(100).default(10),
+  // Ukuran pool koneksi PostgreSQL per instance (rekomendasi 3–5 untuk Neon pooled di Vercel Functions).
+  DATABASE_POOL_MAX: z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(100)
+    .default(isVercelRuntime ? 3 : 5),
+  // Token Vercel Blob untuk penyimpanan gambar produk permanen.
+  BLOB_READ_WRITE_TOKEN: z.string().trim().default(""),
   CORS_ORIGIN: z
     .string()
     .trim()
@@ -134,7 +147,7 @@ try {
 
 export const env = {
   ...parsed,
-  enableLegacyHotelRoutes: parsed.ENABLE_LEGACY_HOTEL_ROUTES === "true",
+  isVercel: isVercelRuntime,
   midtransIsProduction: parsed.MIDTRANS_IS_PRODUCTION === "true",
   corsOrigins,
 };

@@ -2,7 +2,7 @@
 
 ## 1. Strategi Isolasi Database (Opsi A)
 
-Database **GANZU BAKERY POS** dipisahkan sepenuhnya dari database Hotel Management System lama:
+Database **GANZU BAKERY POS** menggunakan Prisma dan konfigurasi database yang terpisah dari database eksternal/legacy:
 
 - **Schema Prisma khusus:** `backend/prisma/bakery/schema.prisma`
 - **Folder migrasi khusus:** `backend/prisma/bakery/migrations/`
@@ -10,7 +10,7 @@ Database **GANZU BAKERY POS** dipisahkan sepenuhnya dari database Hotel Manageme
 - **Generated Prisma Client:** `backend/src/generated/prisma-bakery/`
 - **Environment variable:** `BAKERY_DATABASE_URL` di `backend/.env`
 
-Pengaman otomatis di `prisma.bakery.config.ts` dan `backend/src/lib/bakery-prisma.ts` menolak eksekusi apabila `BAKERY_DATABASE_URL` sama dengan `DATABASE_URL` (database Hotel), sehingga database Hotel lama tidak akan pernah terubah atau terhapus.
+Pengaman otomatis di `prisma.bakery.config.ts`, `prisma.bakery.test.config.ts`, dan `backend/src/lib/bakery-prisma.ts` menolak eksekusi apabila `BAKERY_DATABASE_URL` atau `BAKERY_TEST_DATABASE_URL` menunjuk ke target yang sama dengan database Bakery lainnya, atau ke `DATABASE_URL` legacy bila variabel opsional tersebut diisi.
 
 ---
 
@@ -70,7 +70,7 @@ Migrasi `20261118000000_init_ganzu_bakery_pos` menerapkan:
 
 1. Buka dashboard **Neon PostgreSQL**, lalu buat **Database baru** (misalnya `ganzu_bakery_db`) atau **Branch baru** (misalnya `ganzu-bakery`).
 2. Salin connection string PostgreSQL (`sslmode=require`) dari database/branch baru tersebut.
-3. Tambahkan ke `backend/.env` (jangan hapus `DATABASE_URL` lama):
+3. Tambahkan ke `backend/.env` (variabel `DATABASE_URL` legacy bersifat opsional dan hanya dipakai sebagai guard isolasi):
    ```env
    BAKERY_DATABASE_URL="postgresql://USER:PASSWORD@HOST/GANZU_BAKERY_DB?sslmode=require"
    BAKERY_SEED_ADMIN_PASSWORD="password-admin-min-8-karakter"

@@ -838,7 +838,9 @@ export async function getBakerySalesReport(
     dailySeries,
     paymentMethods,
     topProducts,
-    transactions: transactionsSummary,
+    // Batasi pratinjau transaksi JSON (UI hanya menampilkan 25 terbaru; seluruh agregat dihitung penuh)
+    // agar payload response tetap aman di bawah batas 4,5 MB Vercel Functions.
+    transactions: transactionsSummary.slice(0, 200),
     bakeryDatabaseReady: true,
   };
 }

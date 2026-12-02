@@ -1,3 +1,5 @@
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import type { Request, Response } from "express";
 
 import { sendSuccess } from "../../utils/api-response.js";
@@ -50,12 +52,23 @@ export const exportBakeryReportCsvHandler = asyncHandler(
       actor.role,
     );
 
+    res.status(200);
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
     res.setHeader(
       "Content-Disposition",
       `attachment; filename="${fileName}"`,
     );
     res.setHeader("Cache-Control", "no-store");
-    res.status(200).send(csv);
+
+    // Stream CSV dalam potongan 64 KB agar ekspor besar tidak membebani buffer response serverless Vercel (batas 4,5 MB non-stream).
+    const csvBuffer = Buffer.from(csv, "utf8");
+    const CHUNK_BYTES = 64 * 1024;
+    async function* generateCsvChunks() {
+      for (let offset = 0; offset < csvBuffer.length; offset += CHUNK_BYTES) {
+        yield csvBuffer.subarray(offset, offset + CHUNK_BYTES);
+      }
+    }
+
+    await pipeline(Readable.from(generateCsvChunks()), res);
   },
 );

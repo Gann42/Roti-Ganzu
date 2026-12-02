@@ -1,8 +1,8 @@
 {
-  "name": "pohon-inn",
+  "name": "ganzu-bakery-pos",
   "version": "0.1.0",
   "private": true,
-  "description": "Monorepo Pohon Inn Hotel Management System",
+  "description": "Monorepo GANZU BAKERY POS",
   "workspaces": [
     "frontend",
     "backend"
@@ -22,12 +22,6 @@
     "start": "concurrently --names frontend,backend --prefix-colors cyan,green \"npm run start --workspace frontend\" \"npm run start --workspace backend\"",
     "lint": "npm run lint --workspace backend && npm run lint --workspace frontend",
     "typecheck": "npm run typecheck --workspace backend && npm run typecheck --workspace frontend",
-    "db:generate": "npm run db:generate --workspace backend",
-    "db:migrate": "npm run db:migrate --workspace backend",
-    "db:deploy": "npm run db:deploy --workspace backend",
-    "db:reset": "npm run db:reset --workspace backend",
-    "db:seed": "npm run db:seed --workspace backend",
-    "db:studio": "npm run db:studio --workspace backend",
     "bakery:db:validate": "npm run bakery:db:validate --workspace backend",
     "bakery:db:generate": "npm run bakery:db:generate --workspace backend",
     "bakery:db:deploy": "npm run bakery:db:deploy --workspace backend",
@@ -50,17 +44,7 @@
     "test:bakery:stage9:2": "npm run test:bakery:stage9:2 --workspace backend",
     "test:bakery:ppn": "npm run test:bakery:ppn --workspace backend",
     "test:bakery:discount": "npm run test:bakery:discount --workspace backend",
-    "auth:check": "npm run auth:check --workspace backend",
-    "test:auth": "npm run test:auth --workspace backend",
-    "test:rooms": "npm run test:rooms --workspace backend",
-    "test:room-types": "npm run test:room-types --workspace backend",
-    "test:guests": "npm run test:guests --workspace backend",
-    "test:reservations": "npm run test:reservations --workspace backend",
-    "test:payments": "npm run test:payments --workspace backend",
-    "test:invoices": "npm run test:invoices --workspace backend",
-    "test:check-in-out": "npm run test:check-in-out --workspace backend",
-    "test:dashboard": "npm run test:dashboard --workspace backend",
-    "test:reports": "npm run test:reports --workspace backend"
+    "test:bakery:stage11": "npm run test:bakery:stage11 --workspace backend"
   },
   "devDependencies": {
     "concurrently": "^10.0.7"

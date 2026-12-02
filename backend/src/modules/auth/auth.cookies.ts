@@ -4,10 +4,9 @@ import { env } from "../../config/env.js";
 import { accessTokenMaxAgeMs } from "./auth.tokens.js";
 
 export const AUTH_COOKIE_NAME = "ganzu_bakery_session";
-export const LEGACY_AUTH_COOKIE_NAME = "pohoninn_session";
 
 const resolvedSameSite: "lax" | "strict" | "none" =
-  env.COOKIE_SAME_SITE ?? (env.NODE_ENV === "production" ? "none" : "lax");
+  env.COOKIE_SAME_SITE ?? "lax";
 
 // Browser mewajibkan Secure=true kapan pun SameSite="none", dan selalu wajib di mode production.
 const resolvedSecure =
@@ -29,5 +28,4 @@ export function setAuthCookie(res: Response, token: string) {
 
 export function clearAuthCookie(res: Response) {
   res.clearCookie(AUTH_COOKIE_NAME, baseCookieOptions);
-  res.clearCookie(LEGACY_AUTH_COOKIE_NAME, baseCookieOptions);
 }

@@ -369,7 +369,7 @@ export function UsersPageClient() {
         <Alert>
           <Info aria-hidden="true" />
           <AlertTitle>
-            Mode Pratinjau Baca-Saja (Database Hotel Terlindungi)
+            Database GANZU BAKERY Belum Terhubung (Mode Pratinjau Baca-Saja)
           </AlertTitle>
           <AlertDescription>
             <code>BAKERY_DATABASE_URL</code> belum dikonfigurasi di{" "}

@@ -17,8 +17,7 @@ export default function NotFoundPage() {
           Halaman tidak ditemukan
         </h1>
         <p className="mt-3 text-sm leading-6 text-muted-foreground">
-          Tautan ini belum tersedia. Kembali ke beranda untuk melihat fondasi
-          proyek Pohon Inn.
+          Tautan ini belum tersedia. Kembali ke beranda GANZU BAKERY POS.
         </p>
         <Button asChild className="mt-8">
           <Link href="/">

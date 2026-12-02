@@ -7,9 +7,9 @@ Pola yang disarankan:
 
 ```text
 features/
-└─ reservations/
+└─ products/
    ├─ api/            fungsi request ke REST API
-   ├─ components/     komponen khusus reservasi
+   ├─ components/     komponen khusus produk
    ├─ hooks/          state dan data fetching
    ├─ schemas/        validasi form (misalnya Zod)
    ├─ types.ts        tipe domain
