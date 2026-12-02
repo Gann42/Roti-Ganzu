@@ -33,13 +33,8 @@ export const createSaleItemSchema = z.object({
     .int("Jumlah produk harus berupa bilangan bulat")
     .positive("Jumlah produk minimal 1")
     .max(99_999, "Jumlah produk terlalu besar"),
-  // Opsional dari frontend untuk validasi kecocokan snapshot harga/diskon master produk (ditolak bila dimanipulasi).
-  unitPrice: z.coerce
-    .number({ message: "Harga satuan tidak valid" })
-    .finite("Harga satuan tidak valid")
-    .min(0, "Harga satuan tidak boleh negatif")
-    .max(999_999_999, "Harga satuan terlalu besar")
-    .optional(),
+  // Opsional dari frontend untuk validasi kecocokan diskon master produk & harga setelah diskon (ditolak bila dimanipulasi).
+  // Field ekstra seperti `unitPrice` dari payload legacy otomatis diabaikan Zod dan selalu diambil dari database.
   discountedPrice: z.coerce
     .number({ message: "Harga setelah diskon tidak valid" })
     .finite("Harga setelah diskon tidak valid")

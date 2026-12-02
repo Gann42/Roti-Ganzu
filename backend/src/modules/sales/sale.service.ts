@@ -439,16 +439,7 @@ export async function createSale(
             });
 
             // Tolak manipulasi harga / diskon produk dari frontend:
-            // sumber kebenaran selalu dari master produk di database.
-            if (
-              entry.unitPrice !== undefined &&
-              roundMoney(entry.unitPrice) !== dbUnitPrice
-            ) {
-              throw ApiError.badRequest(
-                `Harga normal produk "${product.name}" tidak cocok dengan database. Silakan segarkan katalog POS.`,
-              );
-            }
-
+            // harga normal & konfigurasi diskon selalu diambil dari database.
             if (
               entry.discountedPrice !== undefined &&
               roundMoney(entry.discountedPrice) !== dbProductDiscount.discountedPrice

@@ -87,7 +87,6 @@ interface CheckoutSnapshot {
   items: Array<{
     productId: string;
     quantity: number;
-    unitPrice: number;
     discountedPrice: number;
     discountType: DiscountType;
     discountValue: number;
@@ -111,6 +110,21 @@ function getEffectiveProductDiscount(product: ProductItem): {
     };
   }
   return { type: "NONE", value: 0 };
+}
+
+function buildCartSaleItemsSnapshot(
+  lines: CartLine[],
+): CheckoutSnapshot["items"] {
+  return lines.map((line) => {
+    const eff = getEffectiveProductDiscount(line.product);
+    return {
+      productId: line.product.id,
+      quantity: line.quantity,
+      discountedPrice: line.product.discountedPrice,
+      discountType: eff.type,
+      discountValue: eff.value,
+    };
+  });
 }
 
 function extractVaFromSnapResult(result?: SnapResult): {
@@ -708,19 +722,7 @@ export function PosPageClient() {
     setCheckoutError(null);
 
     const snap = params.snapshot;
-    const saleItems =
-      snap?.items ??
-      cart.map((line) => {
-        const eff = getEffectiveProductDiscount(line.product);
-        return {
-          productId: line.product.id,
-          quantity: line.quantity,
-          unitPrice: line.product.sellingPrice,
-          discountedPrice: line.product.discountedPrice,
-          discountType: eff.type,
-          discountValue: eff.value,
-        };
-      });
+    const saleItems = snap?.items ?? buildCartSaleItemsSnapshot(cart);
     const saleGlobalType = snap ? snap.globalDiscountType : globalDiscount.type;
     const saleGlobalValue = snap
       ? snap.globalDiscountValue
@@ -949,17 +951,7 @@ export function PosPageClient() {
     }
 
     const snapshot: CheckoutSnapshot = {
-      items: cart.map((line) => {
-        const eff = getEffectiveProductDiscount(line.product);
-        return {
-          productId: line.product.id,
-          quantity: line.quantity,
-          unitPrice: line.product.sellingPrice,
-          discountedPrice: line.product.discountedPrice,
-          discountType: eff.type,
-          discountValue: eff.value,
-        };
-      }),
+      items: buildCartSaleItemsSnapshot(cart),
       globalDiscountType: globalDiscount.type,
       globalDiscountValue: globalDiscount.value,
       totalDiscount,
@@ -1910,12 +1902,7 @@ export function PosPageClient() {
                                   orderId: pendingMidtrans.orderId,
                                   redirectUrl: pendingMidtrans.redirectUrl,
                                   snapshot: {
-                                    items: cart.map((line) => ({
-                                      productId: line.product.id,
-                                      quantity: line.quantity,
-                                      discountType: line.discountType,
-                                      discountValue: line.discountValue,
-                                    })),
+                                    items: buildCartSaleItemsSnapshot(cart),
                                     globalDiscountType: globalDiscount.type,
                                     globalDiscountValue: globalDiscount.value,
                                     totalDiscount,

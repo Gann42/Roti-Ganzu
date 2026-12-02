@@ -116,7 +116,6 @@ export interface CreateSalePayload {
   items: Array<{
     productId: string;
     quantity: number;
-    unitPrice?: number;
     discountedPrice?: number;
     discountType?: DiscountType;
     discountValue?: number;

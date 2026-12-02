@@ -659,7 +659,6 @@ async function main() {
               {
                 productId: p2Id,
                 quantity: 2,
-                unitPrice: 50_000,
                 discountedPrice: 45_000,
                 discountType: "FIXED",
                 discountValue: 5_000,
